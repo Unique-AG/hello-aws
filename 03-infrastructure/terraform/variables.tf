@@ -315,3 +315,14 @@ variable "data_classification" {
     error_message = "data_classification must be C2 or C3."
   }
 }
+
+variable "user_path_error_rate_objective_percent" {
+  description = "Percentage of 5xx responses on the user path that counts as breaching. Derived from the Incident Response Process uptime target (OM 4.2), deliberately stricter than any customer agreement."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.user_path_error_rate_objective_percent > 0 && var.user_path_error_rate_objective_percent <= 100
+    error_message = "user_path_error_rate_objective_percent must be between 0 and 100."
+  }
+}
