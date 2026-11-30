@@ -122,3 +122,20 @@ prometheus:
         KubeStatefulSetGenerationMismatch: true
         KubeStatefulSetReplicasMismatch: true
         KubeStatefulSetUpdateNotRolledOut: true
+        # One rule per condition, cluster-wide. These three were kept when the
+        # other fifteen went, because the chart fires them sooner or harder
+        # than the cluster-wide rule. The decision is that one rule per
+        # condition matters more than the earlier warning, and that a severity
+        # or duration worth having belongs in the cluster-wide rule.
+        KubeJobFailed: true
+        KubePodCrashLooping: true
+        KubePodFrequentRestarts: true
+    kubernetesResources:
+      # Covered by this repo's own cluster-wide rules: KubeContainerOOMKilled,
+      # PodHighCPUUsage, PodNearMemoryLimit and PVCHighUsage. The three left on
+      # have no cluster-wide counterpart.
+      disabled:
+        KubernetesContainerOOMKilled: true
+        KubernetesPodHighCPUUsage: true
+        KubernetesPodNearMemoryLimit: true
+        KubernetesPersistentVolumeHighUsage: true
