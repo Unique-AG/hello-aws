@@ -176,10 +176,13 @@ resource "aws_s3_bucket_policy" "terraform_state" {
         Sid    = "AllowTerraformAccess"
         Effect = "Allow"
         Principal = {
-          AWS = compact([
+          # distinct, not just compact: in CI the caller IS the GitHub Actions
+          # role, so the two entries are identical, AWS stores one string, and
+          # the next plan diffs a two-element list against it, for ever.
+          AWS = distinct(compact([
             data.aws_iam_session_context.current.issuer_arn,
             var.use_oidc && var.github_repository != "" ? aws_iam_role.github_actions[0].arn : ""
-          ])
+          ]))
         }
         Action = [
           "s3:GetObject",
