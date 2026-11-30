@@ -259,8 +259,9 @@ defaultRules:
     team: infra
   # PLAYBOOK_BASE_URL is this installation's playbook root. The page numbers
   # after it are the ones Unique publishes, so an installation with its own
-  # playbooks sets it only once they are mirrored; left unset these annotations
-  # render a relative path, and the group can simply be deleted instead.
+  # playbooks sets it only once they are mirrored. Left unset the annotations
+  # keep this token rather than a half-formed URL, so an unset installation
+  # reads as unset, and the group can simply be deleted if it is not wanted.
   #
   # The chart's own runbook_url points upstream, which does not count as a
   # link to a playbook. It cannot be overridden from here — setting it would
