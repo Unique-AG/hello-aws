@@ -3,6 +3,13 @@
 nameOverride: argo
 global:
   domain: <DOMAIN_BASE>
+controller:
+  # argocd_app_info, which the CA 14.2 sync and health rules read. The chart
+  # ships both of these off, so without them those rules have no series.
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
 repoServer:
   extraArgs:
     - --repo-cache-expiration=15m

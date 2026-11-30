@@ -293,7 +293,8 @@ defaultRules:
     kubeApiserverSlos: false
     kubeControllerManager: false
     kubeProxy: false
-    kubernetesSystem: false
+    # KubeNodeNotReady and the kubelet and API-server alerts live here.
+    kubernetesSystem: true
     kubeSchedulerAlerting: false
     windows: false
 
@@ -309,6 +310,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
               summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} restarting frequently"
               description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} has restarted {{ $value }} times in the last hour."
           - alert: KubeContainerOOMKilled
@@ -318,6 +320,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
               summary: "Container {{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} was OOM killed"
               description: "Container {{ $labels.container }} was terminated due to OOM in pod {{ $labels.pod }}."
       - name: resource-alerts
@@ -359,8 +362,50 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
               summary: "PVC {{ $labels.persistentvolumeclaim }} in {{ $labels.namespace }} is > 80% full"
               description: "PVC {{ $labels.persistentvolumeclaim }} has less than 20% space remaining."
+      - name: user-path-availability
+        rules:
+          # R4 (Critical). KubeDeploymentReplicasMismatch already warns on any
+          # shortfall; this is the narrower case of nothing serving at all.
+          - alert: WorkloadNoReadyReplica
+            expr: |
+              kube_deployment_status_replicas_ready{namespace="unique"} == 0
+              and on (namespace, deployment)
+              kube_deployment_spec_replicas{namespace="unique"} > 0
+            for: 5m
+            labels:
+              severity: critical
+              team: infra
+            annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+              summary: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has no ready replica"
+              description: "Deployment {{ $labels.deployment }} wants replicas and none are ready; nothing is serving this service."
+      - name: argocd-alerts
+        rules:
+          # R7. Needs controller.metrics in the argo-cd values, which the chart
+          # ships off; without it these series do not exist.
+          - alert: ArgoCDAppOutOfSync
+            expr: argocd_app_info{sync_status!="Synced"} == 1
+            for: 15m
+            labels:
+              severity: warning
+              team: infra
+            annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947514451"
+              summary: "Argo CD application {{ $labels.name }} is {{ $labels.sync_status }}"
+              description: "Application {{ $labels.name }} has been out of sync for 15 minutes; the cluster no longer matches the repository."
+          - alert: ArgoCDAppDegraded
+            expr: argocd_app_info{health_status!="Healthy"} == 1
+            for: 15m
+            labels:
+              severity: warning
+              team: infra
+            annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947514451"
+              summary: "Argo CD application {{ $labels.name }} is {{ $labels.health_status }}"
+              description: "Application {{ $labels.name }} has not been healthy for 15 minutes."
       - name: rabbitmq-alerts
         rules:
           - alert: IngestionBackpressureBuildingUp
@@ -370,8 +415,26 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947481747"
               summary: "RabbitMQ queue {{ $labels.queue }} has {{ $value }} ready messages"
               description: "Queue {{ $labels.queue }} has more than 20 ready messages for 10 minutes, indicating backpressure."
+          # R8. Depth held for 15 minutes, not a single message: ingestion
+          # drains its own dead-letter queue, so a standing depth means the
+          # consumer is down. The two queues the product already alerts on are
+          # excluded so they are not reported twice.
+          - alert: DeadLetterQueueNotEmpty
+            expr: |
+              rabbitmq_detailed_queue_messages_ready{queue=~"unique\\..+\\.(dl_queue|dlq|dead-letter)"} > 0
+              unless on (queue)
+              rabbitmq_detailed_queue_messages_ready{queue=~"unique\\.node\\.ingestion\\.project_chat_sync\\.dl_queue|unique\\.activity-records\\.ingest\\.dlq"}
+            for: 15m
+            labels:
+              severity: warning
+              team: infra
+            annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947481747"
+              summary: "Dead-letter queue {{ $labels.queue }} is holding {{ $value }} messages"
+              description: "Queue {{ $labels.queue }} has held messages for 15 minutes; its consumer is not draining them."
       - name: kong-alerts
         rules:
           - alert: KongHighErrorRate
@@ -382,8 +445,9 @@ additionalPrometheusRulesMap:
               > 0.05
             for: 5m
             labels:
-              severity: warning
+              severity: critical
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2914942977"
               summary: "Kong service {{ $labels.service }} has > 5% error rate"
               description: "Service {{ $labels.service }} is returning more than 5% 5xx responses."
