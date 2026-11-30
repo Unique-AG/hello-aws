@@ -257,6 +257,27 @@ defaultRules:
   create: true
   additionalRuleLabels:
     team: infra
+  # The chart's own runbook_url points upstream, which does not count as a
+  # link to a playbook. It cannot be overridden from here — setting it would
+  # emit the key twice in one mapping, which a parser resolves to the chart's
+  # value and promtool rejects outright — so the playbook goes in beside it
+  # under the agreed second key. general and prometheus are absent: the scrape
+  # target playbook was withdrawn, so there is no page to point them at.
+  additionalRuleGroupAnnotations:
+    alertmanager:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2948038677"
+    kubernetesApps:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    kubernetesResources:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    kubernetesStorage:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    kubernetesSystem:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    kubelet:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    nodeExporterAlerting:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
   disabled:
     InfoInhibitor: true
     KubeCPUOvercommit: true
@@ -336,6 +357,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
               summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} CPU usage > 80%"
               description: "Pod {{ $labels.pod }} is using more than 80% of its CPU request for 15 minutes."
           - alert: PodNearMemoryLimit
@@ -349,6 +371,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
               summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} memory usage > 90% of limit"
               description: "Pod {{ $labels.pod }} is using more than 90% of its memory limit for 15 minutes."
           - alert: PVCHighUsage
