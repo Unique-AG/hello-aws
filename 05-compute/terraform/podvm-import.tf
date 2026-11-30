@@ -172,9 +172,11 @@ data "aws_iam_policy_document" "podvm_import" {
 resource "aws_iam_role" "podvm_import" {
   count = local.podvm_import_enabled
 
-  name               = "${module.naming.id}-podvm-import"
-  description        = "Assumed by VM Import/Export to read a staged pod VM disk image"
-  assume_role_policy = data.aws_iam_policy_document.podvm_import_assume.json
+  name = "${module.naming.id}-podvm-import"
+
+  permissions_boundary = local.permissions_boundary
+  description          = "Assumed by VM Import/Export to read a staged pod VM disk image"
+  assume_role_policy   = data.aws_iam_policy_document.podvm_import_assume.json
 
   tags = merge(module.naming.tags, {
     Name = "${module.naming.id}-podvm-import"

@@ -1,6 +1,7 @@
 # IAM Role for EC2 instances to use Session Manager
 resource "aws_iam_role" "ssm_instance" {
-  name = "${module.naming.id}-ssm-instance-role"
+  name                 = "${module.naming.id}-ssm-instance-role"
+  permissions_boundary = local.permissions_boundary
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"

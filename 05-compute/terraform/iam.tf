@@ -26,8 +26,9 @@ data "aws_iam_policy_document" "pod_identity_assume" {
 # Required for the EBS CSI driver addon to provision EBS volumes
 
 resource "aws_iam_role" "ebs_csi" {
-  name               = "${module.naming.id}-ebs-csi-driver"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-ebs-csi-driver"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-ebs-csi-driver"
@@ -90,8 +91,9 @@ resource "aws_eks_pod_identity_association" "ebs_csi" {
 # Required for the EFS CSI driver addon to mount EFS volumes
 
 resource "aws_iam_role" "efs_csi" {
-  name               = "${module.naming.id}-efs-csi-driver"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-efs-csi-driver"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-efs-csi-driver"
@@ -116,8 +118,9 @@ resource "aws_eks_pod_identity_association" "efs_csi" {
 # Used by ClusterSecretStore service account in unique namespace
 
 resource "aws_iam_role" "cluster_secrets" {
-  name               = "${module.naming.id}-cluster-secrets"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-cluster-secrets"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-cluster-secrets"
@@ -213,8 +216,9 @@ resource "aws_eks_pod_identity_association" "cluster_secrets" {
 # Allows cert-manager to create/delete DNS records for Let's Encrypt validation
 
 resource "aws_iam_role" "cert_manager_route53" {
-  name               = "${module.naming.id}-cert-manager-route53"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-cert-manager-route53"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-cert-manager-route53"
@@ -268,8 +272,9 @@ resource "aws_eks_pod_identity_association" "cert_manager" {
 # Used by assistants-core service for Bedrock and S3 access
 
 resource "aws_iam_role" "assistants_core" {
-  name               = "${module.naming.id}-assistants-core"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-assistants-core"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-assistants-core"
@@ -335,8 +340,9 @@ resource "aws_eks_pod_identity_association" "assistants_core" {
 # Used by LiteLLM proxy for Bedrock model invocation
 
 resource "aws_iam_role" "litellm" {
-  name               = "${module.naming.id}-litellm"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-litellm"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-litellm"
@@ -378,8 +384,9 @@ resource "aws_eks_pod_identity_association" "litellm" {
 # S3 and KMS access for the chat service.
 
 resource "aws_iam_role" "chat" {
-  name               = "${module.naming.id}-chat"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-chat"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-chat"
@@ -432,8 +439,9 @@ resource "aws_eks_pod_identity_association" "chat" {
 # Used by ingestion service for S3 access
 
 resource "aws_iam_role" "ingestion" {
-  name               = "${module.naming.id}-ingestion"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-ingestion"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-ingestion"
@@ -485,8 +493,9 @@ resource "aws_eks_pod_identity_association" "ingestion" {
 # Used by ingestion-worker service for Bedrock and S3 access
 
 resource "aws_iam_role" "ingestion_worker" {
-  name               = "${module.naming.id}-ingestion-worker"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-ingestion-worker"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-ingestion-worker"
@@ -550,8 +559,9 @@ resource "aws_eks_pod_identity_association" "ingestion_worker" {
 # Used by speech service for AWS Transcribe access
 
 resource "aws_iam_role" "speech" {
-  name               = "${module.naming.id}-speech"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-speech"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-speech"
@@ -611,8 +621,9 @@ resource "aws_eks_pod_identity_association" "speech" {
 # and registering pod IPs into target groups via TargetGroupBinding
 
 resource "aws_iam_role" "aws_lb_controller" {
-  name               = "${module.naming.id}-aws-lb-controller"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-aws-lb-controller"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-aws-lb-controller"
@@ -777,8 +788,10 @@ resource "aws_eks_pod_identity_association" "aws_lb_controller" {
 resource "aws_iam_role" "prometheus" {
   count = local.data_and_ai.prometheus_workspace_arn != null ? 1 : 0
 
-  name               = "${module.naming.id}-prometheus"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name = "${module.naming.id}-prometheus"
+
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-prometheus"
@@ -825,8 +838,10 @@ resource "aws_eks_pod_identity_association" "prometheus" {
 resource "aws_iam_role" "grafana_pod" {
   count = local.data_and_ai.prometheus_workspace_arn != null ? 1 : 0
 
-  name               = "${module.naming.id}-grafana-pod"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name = "${module.naming.id}-grafana-pod"
+
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-grafana-pod"
@@ -897,8 +912,10 @@ resource "aws_eks_pod_identity_association" "grafana_pod" {
 resource "aws_iam_role" "loki" {
   count = local.data_and_ai.s3_bucket_observability_arn != null ? 1 : 0
 
-  name               = "${module.naming.id}-loki"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name = "${module.naming.id}-loki"
+
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-loki"
@@ -961,8 +978,10 @@ resource "aws_eks_pod_identity_association" "loki" {
 resource "aws_iam_role" "tempo" {
   count = local.data_and_ai.s3_bucket_observability_arn != null ? 1 : 0
 
-  name               = "${module.naming.id}-tempo"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name = "${module.naming.id}-tempo"
+
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-tempo"
@@ -1064,8 +1083,9 @@ data "aws_iam_policy_document" "peer_pods_assume" {
 }
 
 resource "aws_iam_role" "peer_pods" {
-  name               = "${module.naming.id}-peer-pods"
-  assume_role_policy = data.aws_iam_policy_document.peer_pods_assume.json
+  name                 = "${module.naming.id}-peer-pods"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.peer_pods_assume.json
 
   tags = {
     Name = "${module.naming.id}-peer-pods"
@@ -1203,8 +1223,9 @@ resource "aws_eks_pod_identity_association" "peer_pods_ctrl" {
 # a pod reaching the node role at all.
 
 resource "aws_iam_role" "vpc_cni" {
-  name               = "${module.naming.id}-vpc-cni"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-vpc-cni"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = {
     Name = "${module.naming.id}-vpc-cni"

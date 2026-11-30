@@ -43,8 +43,10 @@ data "aws_iam_policy_document" "bedrock_logging_assume" {
 resource "aws_iam_role" "bedrock_logging" {
   count = var.enable_bedrock_logging ? 1 : 0
 
-  name               = "role-${module.naming.id}-bedrock-logging"
-  assume_role_policy = data.aws_iam_policy_document.bedrock_logging_assume[0].json
+  name = "role-${module.naming.id}-bedrock-logging"
+
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.bedrock_logging_assume[0].json
 
   tags = {
     Name = "role-${module.naming.id}-bedrock-logging"

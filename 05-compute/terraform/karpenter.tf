@@ -19,7 +19,8 @@ locals {
 # hosts, and a shared role would make one blast radius out of two.
 
 resource "aws_iam_role" "karpenter_node" {
-  name = local.karpenter_node_role_name
+  name                 = local.karpenter_node_role_name
+  permissions_boundary = local.permissions_boundary
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -192,8 +193,9 @@ resource "aws_cloudwatch_event_target" "karpenter" {
 #######################################
 
 resource "aws_iam_role" "karpenter_controller" {
-  name               = "${module.naming.id}-karpenter"
-  assume_role_policy = data.aws_iam_policy_document.pod_identity_assume.json
+  name                 = "${module.naming.id}-karpenter"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.pod_identity_assume.json
 
   tags = merge(module.naming.tags, {
     Name = "${module.naming.id}-karpenter"
