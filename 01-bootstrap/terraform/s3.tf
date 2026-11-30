@@ -173,6 +173,24 @@ resource "aws_s3_bucket_policy" "terraform_state" {
         }
       },
       {
+        # A connection can be TLS and still be TLS 1.0. CA 10.3 names 1.2.
+        Sid    = "DenyOutdatedTLS"
+        Effect = "Deny"
+        Principal = {
+          AWS = "*"
+        }
+        Action = "s3:*"
+        Resource = [
+          aws_s3_bucket.terraform_state.arn,
+          "${aws_s3_bucket.terraform_state.arn}/*"
+        ]
+        Condition = {
+          NumericLessThan = {
+            "s3:TlsVersion" = "1.2"
+          }
+        }
+      },
+      {
         Sid    = "AllowTerraformAccess"
         Effect = "Allow"
         Principal = {
@@ -193,6 +211,40 @@ resource "aws_s3_bucket_policy" "terraform_state" {
           aws_s3_bucket.terraform_state.arn,
           "${aws_s3_bucket.terraform_state.arn}/*"
         ]
+      }
+    ]
+  })
+}
+
+# The access-log bucket holds request records for the state bucket and had no
+# policy at all, so nothing stopped a plaintext or TLS 1.0 read of them.
+resource "aws_s3_bucket_policy" "access_logs" {
+  bucket = aws_s3_bucket.access_logs.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "DenyInsecureConnections"
+        Effect    = "Deny"
+        Principal = { AWS = "*" }
+        Action    = "s3:*"
+        Resource = [
+          aws_s3_bucket.access_logs.arn,
+          "${aws_s3_bucket.access_logs.arn}/*"
+        ]
+        Condition = { Bool = { "aws:SecureTransport" = "false" } }
+      },
+      {
+        Sid       = "DenyOutdatedTLS"
+        Effect    = "Deny"
+        Principal = { AWS = "*" }
+        Action    = "s3:*"
+        Resource = [
+          aws_s3_bucket.access_logs.arn,
+          "${aws_s3_bucket.access_logs.arn}/*"
+        ]
+        Condition = { NumericLessThan = { "s3:TlsVersion" = "1.2" } }
       }
     ]
   })
