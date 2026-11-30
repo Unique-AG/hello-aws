@@ -457,11 +457,16 @@ if [[ -z "$ENTRA_SET" ]]; then
   # leaving the identifiers in the manifests while the state records none of
   # them leaves nothing for a later run to find and replace.
   echo "  Entra staff SSO ... not configured, returning the placeholders"
+  # The secret name goes back first. It is the only one of the five that is
+  # free text, so it is the only one that could appear inside a token written
+  # by the others — a name of ENTRA would otherwise be found again inside the
+  # placeholders just written and corrupt them. The rest are identifiers and a
+  # URL, neither of which can be a substring of an upper-case token.
+  replace_all "${FROM_ENTRA_SECRET_NAME}" "<ENTRA_SECRET_NAME>"
   replace_all "${FROM_ENTRA_SSO_CLIENT_ID}" "<ENTRA_SSO_CLIENT_ID>"
   replace_all "${FROM_ENTRA_READER_CLIENT_ID}" "<ENTRA_READER_CLIENT_ID>"
   replace_all "${FROM_ENTRA_TENANT_ID}" "<ENTRA_TENANT_ID>"
   replace_all "${FROM_AZURE_KEY_VAULT_URL}" "<AZURE_KEY_VAULT_URL>"
-  replace_all "${FROM_ENTRA_SECRET_NAME}" "<ENTRA_SECRET_NAME>"
 else
 echo "  Entra staff SSO ..."
 
