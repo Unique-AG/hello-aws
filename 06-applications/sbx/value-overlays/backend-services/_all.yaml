@@ -88,3 +88,11 @@ keda:
 replicaCount: 2
 autoscaling:
   minReplicas: 2
+
+prometheus:
+  defaultAlerts:
+    # Every release renders its own copy of this group: one rule duplicating
+    # the cluster-wide ArgoCDAppDegraded, and five that read Argo CD
+    # application conditions this installation does not expose as metrics.
+    argocd:
+      enabled: false
