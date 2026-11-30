@@ -69,3 +69,93 @@ resource "aws_cloudwatch_metric_alarm" "nat_packets_drop" {
     NatGatewayId = aws_nat_gateway.main[count.index].id
   }
 }
+
+#######################################
+# CA 14.2 baseline — load balancer rows
+#######################################
+# Each description begins with its playbook URL: the quarterly C2 check greps
+# alarm descriptions for the wiki path, so the form matters.
+
+locals {
+  playbook_user_path = "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2914942977"
+}
+
+# R1 (Critical) — the user path's error rate above its objective, measured at
+# the load balancer. The gateway half of this row is a Prometheus rule on Kong.
+resource "aws_cloudwatch_metric_alarm" "alb_user_path_error_rate" {
+  count = var.enable_ingress_nlb ? 1 : 0
+
+  alarm_name          = "${module.naming.id}-alb-user-path-error-rate"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 2
+  threshold           = var.user_path_error_rate_objective_percent
+  treat_missing_data  = "notBreaching"
+  alarm_description   = "${local.playbook_user_path} — 5xx responses exceed ${var.user_path_error_rate_objective_percent}% of requests on the internal ALB. The objective comes from the Incident Response Process uptime target (OM 4.2), which is stricter than any customer agreement, so this fires before an agreement is at risk."
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+
+  # A rate, not a count: a busy installation and a quiet one should alarm at
+  # the same quality of service.
+  metric_query {
+    id          = "error_rate"
+    expression  = "100 * (elb5xx + target5xx) / IF(requests > 0, requests, 1)"
+    label       = "5xx as a percentage of requests"
+    return_data = true
+  }
+
+  metric_query {
+    id = "elb5xx"
+    metric {
+      metric_name = "HTTPCode_ELB_5XX_Count"
+      namespace   = "AWS/ApplicationELB"
+      period      = 300
+      stat        = "Sum"
+      dimensions  = { LoadBalancer = aws_lb.cloudfront[0].arn_suffix }
+    }
+  }
+
+  metric_query {
+    id = "target5xx"
+    metric {
+      metric_name = "HTTPCode_Target_5XX_Count"
+      namespace   = "AWS/ApplicationELB"
+      period      = 300
+      stat        = "Sum"
+      dimensions  = { LoadBalancer = aws_lb.cloudfront[0].arn_suffix }
+    }
+  }
+
+  metric_query {
+    id = "requests"
+    metric {
+      metric_name = "RequestCount"
+      namespace   = "AWS/ApplicationELB"
+      period      = 300
+      stat        = "Sum"
+      dimensions  = { LoadBalancer = aws_lb.cloudfront[0].arn_suffix }
+    }
+  }
+}
+
+# R12 (Warning) — load balancer targets unhealthy.
+resource "aws_cloudwatch_metric_alarm" "alb_unhealthy_targets" {
+  count = var.enable_ingress_nlb ? 1 : 0
+
+  alarm_name          = "${module.naming.id}-alb-unhealthy-targets"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 2
+  metric_name         = "UnHealthyHostCount"
+  namespace           = "AWS/ApplicationELB"
+  period              = 60
+  statistic           = "Maximum"
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+  alarm_description   = "${local.playbook_user_path} — the internal ALB has an unhealthy target. One is enough: the ingress path runs two replicas, so one unhealthy target is half the capacity gone."
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+
+  dimensions = {
+    LoadBalancer = aws_lb.cloudfront[0].arn_suffix
+    TargetGroup  = aws_lb_target_group.ingress_nlb[0].arn_suffix
+  }
+}
