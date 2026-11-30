@@ -1,5 +1,9 @@
 # Adjustable service quotas the layers depend on (CA 16.4, AWS-RES-11).
 # Values are 1.5x the peak each installation size allows; adjust per installation.
+#
+# Each usage_metric is copied from what the service itself reports, not from the
+# docs: aws service-quotas get-service-quota --service-code X --quota-code Y
+#   --query 'Quota.UsageMetric'. A quota with no usage metric gets no row here.
 
 sizes: [small, medium, large]
 
