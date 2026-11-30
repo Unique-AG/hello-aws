@@ -40,7 +40,7 @@ resource "aws_cloudwatch_metric_alarm" "nat_error_port_allocation" {
   period              = 300
   statistic           = "Sum"
   threshold           = 0
-  alarm_description   = "NAT Gateway ${count.index + 1} port allocation errors detected"
+  alarm_description   = "${local.playbook_user_path}Source-port allocation failures on NAT gateway ${count.index + 1}. The port limit is per destination, so some connection attempts from the private subnets routed through this gateway fail while others still succeed."
   alarm_actions       = [aws_sns_topic.alerts.arn]
   ok_actions          = [aws_sns_topic.alerts.arn]
 
@@ -61,7 +61,7 @@ resource "aws_cloudwatch_metric_alarm" "nat_packets_drop" {
   period              = 300
   statistic           = "Sum"
   threshold           = 0
-  alarm_description   = "NAT Gateway ${count.index + 1} is dropping packets"
+  alarm_description   = "${local.playbook_user_path}Dropped packets on NAT gateway ${count.index + 1}, on the egress path shared by every private subnet routed through it."
   alarm_actions       = [aws_sns_topic.alerts.arn]
   ok_actions          = [aws_sns_topic.alerts.arn]
 
