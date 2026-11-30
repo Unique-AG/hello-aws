@@ -149,10 +149,13 @@ resource "aws_cloudwatch_metric_alarm" "bedrock_throttles" {
   ok_actions          = [local.alerts_topic]
 }
 
+# datapoints_to_alarm defaults to evaluation_periods, which would require two
+# breaching periods in a row; one error is enough to report.
 resource "aws_cloudwatch_metric_alarm" "bedrock_server_errors" {
   alarm_name          = "${module.naming.id}-bedrock-server-errors"
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 2
+  datapoints_to_alarm = 1
   metric_name         = "InvocationServerErrors"
   namespace           = "AWS/Bedrock"
   period              = 300
