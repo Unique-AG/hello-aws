@@ -380,6 +380,26 @@ replace_all_tfvars() {
 # ------------------------------------------------------------------
 echo "Configuring $ENV from $CONFIG ..."
 
+# Staff SSO is all five values or none, checked before the first replacement.
+# An exit part way through leaves the manifests changed and the state unsaved,
+# after which the next run searches for values the files no longer hold.
+ENTRA_SET=""
+for v in "$TO_ENTRA_TENANT_ID" "$TO_ENTRA_SSO_CLIENT_ID" "$TO_ENTRA_READER_CLIENT_ID" \
+         "$TO_AZURE_KEY_VAULT_URL" "$TO_ENTRA_SECRET_NAME"; do
+  [[ -n "$v" && "$v" != "<"*">" ]] && ENTRA_SET="yes"
+done
+if [[ -n "$ENTRA_SET" ]]; then
+  for v in tenantId:"$TO_ENTRA_TENANT_ID" ssoClientId:"$TO_ENTRA_SSO_CLIENT_ID" \
+           readerClientId:"$TO_ENTRA_READER_CLIENT_ID" vaultUrl:"$TO_AZURE_KEY_VAULT_URL" \
+           secretName:"$TO_ENTRA_SECRET_NAME"; do
+    if [[ -z "${v#*:}" || "${v#*:}" == "<"*">" ]]; then
+      echo "ERROR: entra.${v%%:*} in $CONFIG is empty while the other Entra values are set."
+      echo "       Set all five, or none of them to leave staff SSO unconfigured."
+      exit 1
+    fi
+  done
+fi
+
 # 0. Literal placeholders. A file carried over from main arrives templated, but every
 # derived "from" below is already the real value, so only a literal pass matches it.
 echo "  Placeholder tokens ..."
@@ -432,26 +452,17 @@ echo "  Data classification ..."
 set_classification_tags "$TO_DATA_CLASSIFICATION"
 
 # 3a2. Staff SSO identifiers.
-ENTRA_SET=""
-for v in "$TO_ENTRA_TENANT_ID" "$TO_ENTRA_SSO_CLIENT_ID" "$TO_ENTRA_READER_CLIENT_ID" \
-         "$TO_AZURE_KEY_VAULT_URL" "$TO_ENTRA_SECRET_NAME"; do
-  [[ -n "$v" && "$v" != "<"*">" ]] && ENTRA_SET="yes"
-done
 if [[ -z "$ENTRA_SET" ]]; then
-  # Staff SSO is optional. Leaving the placeholders is what makes it optional:
-  # substituting blanks would consume them, save the blanks as the applied
-  # state, and leave nothing for a later run to find and fill in.
-  echo "  Entra staff SSO ... not configured, placeholders kept"
+  # Staff SSO is optional, and turning it back off has to undo the rendering:
+  # leaving the identifiers in the manifests while the state records none of
+  # them leaves nothing for a later run to find and replace.
+  echo "  Entra staff SSO ... not configured, returning the placeholders"
+  replace_all "${FROM_ENTRA_SSO_CLIENT_ID}" "<ENTRA_SSO_CLIENT_ID>"
+  replace_all "${FROM_ENTRA_READER_CLIENT_ID}" "<ENTRA_READER_CLIENT_ID>"
+  replace_all "${FROM_ENTRA_TENANT_ID}" "<ENTRA_TENANT_ID>"
+  replace_all "${FROM_AZURE_KEY_VAULT_URL}" "<AZURE_KEY_VAULT_URL>"
+  replace_all "${FROM_ENTRA_SECRET_NAME}" "<ENTRA_SECRET_NAME>"
 else
-for v in tenantId:"$TO_ENTRA_TENANT_ID" ssoClientId:"$TO_ENTRA_SSO_CLIENT_ID" \
-         readerClientId:"$TO_ENTRA_READER_CLIENT_ID" vaultUrl:"$TO_AZURE_KEY_VAULT_URL" \
-         secretName:"$TO_ENTRA_SECRET_NAME"; do
-  if [[ -z "${v#*:}" || "${v#*:}" == "<"*">" ]]; then
-    echo "ERROR: entra.${v%%:*} in $CONFIG is empty while the other Entra values are set."
-    echo "       Set all five, or none of them to leave staff SSO unconfigured."
-    exit 1
-  fi
-done
 echo "  Entra staff SSO ..."
 
 # Through sentinels, as the cluster name and naming prefix are. These are two

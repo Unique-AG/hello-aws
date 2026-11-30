@@ -141,6 +141,12 @@ grafana:
     # Staff sign-in against Entra, and what they sign in with: this is the
     # reason the image is pinned ahead of the chart's.
     #
+    # Known limitation, upstream and open: the sign-in itself sends the client
+    # assertion, but the refresh path does not, so a session ends after about
+    # an hour and the browser is sent back to Entra. With staff SSO that is
+    # usually a silent redirect rather than a prompt. No release fixes it yet,
+    # so there is no version to move to.
+    #
     # No client secret. workload_identity makes Grafana present a federated
     # token from its own service account as the client assertion, which the
     # app registration trusts through the cluster's OIDC issuer.
