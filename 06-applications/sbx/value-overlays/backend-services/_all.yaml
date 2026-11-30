@@ -95,3 +95,27 @@ prometheus:
     # baseline asks for, and covers every application rather than these alone.
     argocd:
       enabled: false
+    kubernetesApplication:
+      # Each release renders its own copy of these, and kube-prometheus-stack
+      # already ships every one of them cluster-wide over namespace=~".*" with
+      # the same duration and severity. Thirteen releases made that ~195
+      # duplicate rules. The ones the chart fires faster or harder than the
+      # cluster-wide rule are left on: KubePodCrashLooping (5m against 15m),
+      # KubeJobFailed (immediately against 15m) and KubePodFrequentRestarts
+      # (critical at 5m, which has no cluster-wide equivalent).
+      disabled:
+        KubeContainerWaiting: true
+        KubeDaemonSetMisScheduled: true
+        KubeDaemonSetNotScheduled: true
+        KubeDaemonSetRolloutStuck: true
+        KubeDeploymentGenerationMismatch: true
+        KubeDeploymentReplicasMismatch: true
+        KubeDeploymentRolloutStuck: true
+        KubeHpaMaxedOut: true
+        KubeHpaReplicasMismatch: true
+        KubeJobNotCompleted: true
+        KubePdbNotEnoughHealthyPods: true
+        KubePodNotReady: true
+        KubeStatefulSetGenerationMismatch: true
+        KubeStatefulSetReplicasMismatch: true
+        KubeStatefulSetUpdateNotRolledOut: true
