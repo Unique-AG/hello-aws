@@ -5,10 +5,11 @@
 # playbook URL: the quarterly C2 check greps descriptions for the wiki path.
 
 locals {
-  wiki               = "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages"
-  playbook_aurora    = "${local.wiki}/2929721424"
-  playbook_valkey    = "${local.wiki}/2948562955"
-  playbook_bedrock   = "${local.wiki}/2947842096"
+  # Empty base means no link rather than a dangling page number, so an
+  # installation that has not mirrored the playbooks reads cleanly.
+  playbook_aurora    = var.playbook_base_url == "" ? "" : "${var.playbook_base_url}/2929721424 — "
+  playbook_valkey    = var.playbook_base_url == "" ? "" : "${var.playbook_base_url}/2948562955 — "
+  playbook_bedrock   = var.playbook_base_url == "" ? "" : "${var.playbook_base_url}/2947842096 — "
   alerts_topic       = local.infrastructure.sns_topic_alerts_arn
   aurora_alarm_scope = { DBClusterIdentifier = aws_rds_cluster.postgres.cluster_identifier }
 }
@@ -26,7 +27,7 @@ resource "aws_cloudwatch_metric_alarm" "aurora_cpu" {
   period              = 300
   statistic           = "Average"
   threshold           = var.aurora_cpu_alarm_percent
-  alarm_description   = "${local.playbook_aurora} — Aurora CPU above ${var.aurora_cpu_alarm_percent}% for 15 minutes. Three periods, not one: a migration or a backup window raises CPU briefly and should not page."
+  alarm_description   = "${local.playbook_aurora}Aurora CPU above ${var.aurora_cpu_alarm_percent}% for 15 minutes. Three periods, not one: a migration or a backup window raises CPU briefly and should not page."
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
   dimensions          = local.aurora_alarm_scope
@@ -41,7 +42,7 @@ resource "aws_cloudwatch_metric_alarm" "aurora_freeable_memory" {
   period              = 300
   statistic           = "Average"
   threshold           = var.aurora_freeable_memory_alarm_bytes
-  alarm_description   = "${local.playbook_aurora} — Aurora freeable memory below ${var.aurora_freeable_memory_alarm_bytes} bytes. Absolute rather than a percentage, because the metric is reported in bytes and the instance class can change under it."
+  alarm_description   = "${local.playbook_aurora}Aurora freeable memory below ${var.aurora_freeable_memory_alarm_bytes} bytes. Absolute rather than a percentage, because the metric is reported in bytes and the instance class can change under it."
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
   dimensions          = local.aurora_alarm_scope
@@ -56,7 +57,7 @@ resource "aws_cloudwatch_metric_alarm" "aurora_connections" {
   period              = 300
   statistic           = "Maximum"
   threshold           = var.aurora_connections_alarm_count
-  alarm_description   = "${local.playbook_aurora} — Aurora connections above ${var.aurora_connections_alarm_count}. A connection leak shows here long before the database refuses work."
+  alarm_description   = "${local.playbook_aurora}Aurora connections above ${var.aurora_connections_alarm_count}. A connection leak shows here long before the database refuses work."
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
   dimensions          = local.aurora_alarm_scope
@@ -74,7 +75,7 @@ resource "aws_cloudwatch_metric_alarm" "aurora_replica_lag" {
   period              = 300
   statistic           = "Average"
   threshold           = var.aurora_replica_lag_alarm_ms
-  alarm_description   = "${local.playbook_aurora} — Aurora replica lag above ${var.aurora_replica_lag_alarm_ms} ms. A reader this far behind serves answers the writer has already superseded."
+  alarm_description   = "${local.playbook_aurora}Aurora replica lag above ${var.aurora_replica_lag_alarm_ms} ms. A reader this far behind serves answers the writer has already superseded."
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
   dimensions          = local.aurora_alarm_scope
@@ -95,7 +96,7 @@ resource "aws_cloudwatch_metric_alarm" "valkey_memory" {
   period              = 300
   statistic           = "Average"
   threshold           = var.valkey_memory_alarm_percent
-  alarm_description   = "${local.playbook_valkey} — cache memory above ${var.valkey_memory_alarm_percent}% of what counts towards eviction. Past this the cache starts evicting, and the eviction alarm follows rather than leads."
+  alarm_description   = "${local.playbook_valkey}cache memory above ${var.valkey_memory_alarm_percent}% of what counts towards eviction. Past this the cache starts evicting, and the eviction alarm follows rather than leads."
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
 
@@ -121,7 +122,7 @@ resource "aws_cloudwatch_metric_alarm" "valkey_evictions" {
   statistic           = "Sum"
   threshold           = 0
   treat_missing_data  = "notBreaching"
-  alarm_description   = "${local.playbook_valkey} — cache node ${each.value} is evicting keys. Zero is the threshold because an eviction means the working set no longer fits, whatever the rate."
+  alarm_description   = "${local.playbook_valkey}cache node ${each.value} is evicting keys. Zero is the threshold because an eviction means the working set no longer fits, whatever the rate."
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
 
@@ -144,7 +145,7 @@ resource "aws_cloudwatch_metric_alarm" "bedrock_throttles" {
   statistic           = "Sum"
   threshold           = var.bedrock_throttle_alarm_count
   treat_missing_data  = "notBreaching"
-  alarm_description   = "${local.playbook_bedrock} — Bedrock is throttling invocations. Throttling is the signal that a quota, not the model, is the limit."
+  alarm_description   = "${local.playbook_bedrock}Bedrock is throttling invocations. Throttling is the signal that a quota, not the model, is the limit."
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
 }
@@ -162,7 +163,7 @@ resource "aws_cloudwatch_metric_alarm" "bedrock_server_errors" {
   statistic           = "Sum"
   threshold           = 0
   treat_missing_data  = "notBreaching"
-  alarm_description   = "${local.playbook_bedrock} — Bedrock returned a server error. Not the caller's fault and not retryable away, so any occurrence is reported."
+  alarm_description   = "${local.playbook_bedrock}Bedrock returned a server error. Not the caller's fault and not retryable away, so any occurrence is reported."
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
 }
@@ -205,7 +206,7 @@ resource "aws_cloudwatch_event_target" "aurora_events" {
       message = "$.detail.Message"
       source  = "$.detail.SourceIdentifier"
     }
-    input_template = "\"${local.playbook_aurora} — Aurora <source>: <message>\""
+    input_template = "\"${local.playbook_aurora}Aurora <source>: <message>\""
   }
 }
 
@@ -224,7 +225,7 @@ resource "aws_cloudwatch_metric_alarm" "valkey_failover" {
   statistic           = "Maximum"
   threshold           = 1
   treat_missing_data  = "breaching"
-  alarm_description   = "${local.playbook_valkey} — the cache has failed over: ${format("%s-001", aws_elasticache_replication_group.redis.replication_group_id)} is no longer the primary. It stays raised until the group is back on its configured primary."
+  alarm_description   = "${local.playbook_valkey}the cache has failed over: ${format("%s-001", aws_elasticache_replication_group.redis.replication_group_id)} is no longer the primary. It stays raised until the group is back on its configured primary."
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
 

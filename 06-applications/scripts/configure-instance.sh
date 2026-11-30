@@ -121,6 +121,11 @@ data:
   # C2 or C3, chosen when the installation is set up (AWS-DAT-03). C3 only
   # where the installation may receive customer identifying data.
   classification: "<DATA_CLASSIFICATION>"
+playbooks:
+  # Where this installation's operational playbooks live, without a trailing
+  # slash. The page numbers in the alert annotations are the ones Unique
+  # publishes, so set this only once they are mirrored.
+  baseUrl: "<PLAYBOOK_BASE_URL>"
 zitadel:
   projectId: "<ZITADEL_PROJECT_ID>"
   clientId: "<ZITADEL_CLIENT_ID>"
@@ -226,6 +231,8 @@ TO_ECR_PRIMARY_PREFIX=$(yq '.aws.ecr.primary.prefix' "$CONFIG")
 TO_ECR_THIRDPARTY_ACCOUNT=$(yq '.aws.ecr.thirdParty.accountId' "$CONFIG")
 TO_ECR_THIRDPARTY_PREFIX=$(yq '.aws.ecr.thirdParty.prefix' "$CONFIG")
 TO_KMS_KEY_ARN=$(yq '.aws.kms.keyArn' "$CONFIG")
+FROM_PLAYBOOK_BASE_URL=$(yq '.playbooks.baseUrl // "<PLAYBOOK_BASE_URL>"' "$FROM")
+TO_PLAYBOOK_BASE_URL=$(yq '.playbooks.baseUrl // "<PLAYBOOK_BASE_URL>"' "$CONFIG")
 TO_DATA_CLASSIFICATION=$(yq '.data.classification // ""' "$CONFIG")
 if [[ "$TO_DATA_CLASSIFICATION" != "C2" && "$TO_DATA_CLASSIFICATION" != "C3" ]]; then
   echo "ERROR: data.classification in $CONFIG must be C2 or C3, not '${TO_DATA_CLASSIFICATION}'."
@@ -403,6 +410,11 @@ replace_all "$FROM_TG_HTTPS_ARN" "$TO_TG_HTTPS_ARN"
 echo "  KMS key ARN ..."
 replace_all "<KMS_KEY_ARN>" "$TO_KMS_KEY_ARN"
 replace_all "$FROM_KMS_KEY_ARN" "$TO_KMS_KEY_ARN"
+
+# 3a1. Playbook root.
+echo "  Playbook base URL ..."
+replace_all "<PLAYBOOK_BASE_URL>" "$TO_PLAYBOOK_BASE_URL"
+replace_all "$FROM_PLAYBOOK_BASE_URL" "$TO_PLAYBOOK_BASE_URL"
 
 # 3a. Data classification.
 echo "  Data classification ..."
