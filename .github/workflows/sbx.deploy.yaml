@@ -246,12 +246,18 @@ jobs:
         # -lock=false for the same reason the drift job uses it: a reporting
         # plan must never hold the state lock against a real apply.
         run: |
+          # Actions runs this under errexit, which set -uo does not clear. A
+          # non-empty plan exits 2, so a bare call would end the step before
+          # the warning — failing the deploy on the one outcome worth reporting.
           set -uo pipefail
-          terraform init -input=false -backend-config=environments/sbx/backend-config.hcl
+          if ! terraform init -input=false -backend-config=environments/sbx/backend-config.hcl; then
+            echo "::warning title=${LAYER}::could not initialise, so convergence is unknown"
+            exit 0
+          fi
+          rc=0
           terraform plan -input=false -lock=false -no-color -detailed-exitcode \
             -var-file=../../common.auto.tfvars \
-            -var-file=environments/sbx/00-config.auto.tfvars > plan.txt 2>&1
-          rc=$?
+            -var-file=environments/sbx/00-config.auto.tfvars > plan.txt 2>&1 || rc=$?
           case "$rc" in
             0) echo "::notice title=${LAYER}::converged — the plan is empty" ;;
             2) echo "::warning title=${LAYER}::did not converge — the apply left a non-empty plan"

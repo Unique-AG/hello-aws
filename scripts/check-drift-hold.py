@@ -15,9 +15,20 @@ import sys
 LAYER = re.compile(r"^(0[1-5]-[a-z-]+)/")
 LABEL = re.compile(r"^drift:(0[1-5]-[a-z-]+)$")
 
+# Inputs every layer is planned with. The deploy workflow triggers on exactly
+# these three path shapes, so the hold reads a change the same way the apply
+# does — a shared input that reaches no layer would be a hole straight through.
+SHARED = (re.compile(r"^common\.auto\.tfvars$"), re.compile(r"^modules/"))
 
-def layers_changed(paths: list[str]) -> set[str]:
-    return {m.group(1) for p in paths if (m := LAYER.match(p))}
+
+def layers_changed(paths: list[str], known: set[str]) -> set[str]:
+    out = set()
+    for p in paths:
+        if any(r.match(p) for r in SHARED):
+            return set(known)
+        if m := LAYER.match(p):
+            out.add(m.group(1))
+    return out
 
 
 def drift_by_layer(issues: list[dict]) -> dict[str, int]:
@@ -37,8 +48,8 @@ def referenced(text: str, number: int) -> bool:
 
 
 def findings(paths: list[str], issues: list[dict], pr_text: str) -> list[str]:
-    changed = layers_changed(paths)
     drift = drift_by_layer(issues)
+    changed = layers_changed(paths, set(drift))
     out = []
     for layer in sorted(changed & set(drift)):
         number = drift[layer]
@@ -65,6 +76,9 @@ def selftest() -> int:
         ("#70 is not a reference to #7", ["03-infrastructure/a.tf"], issues, "see #70", 1),
         ("no open drift, nothing held", ["03-infrastructure/a.tf"], [], "", 0),
         ("paths outside a layer are ignored", ["README.md", ".github/workflows/x.yaml"], issues, "", 0),
+        ("a shared tfvars reaches every layer", ["common.auto.tfvars"], issues, "", 2),
+        ("a shared module reaches every layer", ["modules/naming/main.tf"], issues, "", 2),
+        ("a shared input can still be adopted", ["common.auto.tfvars"], issues, "#7 and #12", 0),
     ]
     failed = 0
     for label, paths, iss, text, want in cases:
@@ -88,13 +102,20 @@ def main() -> int:
         capture_output=True, text=True, check=True,
     ).stdout.split()
 
-    issues = json.loads(
-        subprocess.run(
-            ["gh", "issue", "list", "--state", "open", "--limit", "100",
+    # One query per layer label. There are five layers, so this is bounded and
+    # complete; a single list call would cap at --limit and silently drop a
+    # drift issue past the cap, which releases the hold rather than holding it.
+    layers = sorted(
+        d.name for d in os.scandir(".") if d.is_dir() and LAYER.match(d.name + "/")
+    )
+    issues = []
+    for layer in layers:
+        out = subprocess.run(
+            ["gh", "issue", "list", "--state", "open", "--label", f"drift:{layer}",
              "--json", "number,labels"],
             capture_output=True, text=True, check=True,
         ).stdout
-    )
+        issues.extend(json.loads(out))
 
     problems = findings(paths, issues, pr_text)
     if problems:
@@ -103,7 +124,7 @@ def main() -> int:
         return 1
 
     held = set(drift_by_layer(issues))
-    changed = layers_changed(paths)
+    changed = layers_changed(paths, set(layers))
     print(f"{len(changed)} layers changed, {len(held & changed)} with drift, all adopted")
     return 0
 

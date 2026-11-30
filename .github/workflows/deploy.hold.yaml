@@ -6,6 +6,10 @@ name: '[tf] [sbx] Drift hold'
 on:
   pull_request:
     branches: [deploy/sbx]
+    # The check reads the pull request body, so an edit has to re-run it:
+    # without 'edited', a reference can be removed after a green result, and
+    # adding one after a red result never clears it.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
