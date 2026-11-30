@@ -480,3 +480,16 @@ resource "aws_ebs_encryption_by_default" "main" {
 resource "aws_ebs_default_kms_key" "main" {
   key_arn = aws_kms_key.general.arn
 }
+
+# A Region is configured one at a time, and a volume restored into the
+# recovery Region would otherwise be created unencrypted — the setting here
+# says nothing about anywhere else. Where there is no pair this is the home
+# Region again and changes nothing.
+#
+# The key is the Region's AWS-managed one, because this account has no
+# customer managed key there; a volume is encrypted either way, and giving the
+# recovery Region its own key is a larger change than this.
+resource "aws_ebs_encryption_by_default" "recovery" {
+  provider = aws.recovery
+  enabled  = true
+}
