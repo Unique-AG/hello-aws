@@ -64,3 +64,19 @@ zitadel:
   projectId: "<ZITADEL_PROJECT_ID>"
   clientId: "<ZITADEL_CLIENT_ID>"
   orgId: "<ZITADEL_ORG_ID>"
+entra:
+  # Staff SSO, from the identity layer's aws_instances_sso output. All
+  # identifiers, not credentials; the one secret stays in Key Vault.
+  tenantId: ""
+  ssoClientId: ""
+  readerClientId: ""
+  vaultUrl: ""
+  secretName: ""
+playbooks:
+  # Where this installation's operational playbooks live, without a trailing
+  # slash. Empty leaves the alerts without a link rather than a broken one.
+  baseUrl: ""
+data:
+  # C2 or C3, chosen when the installation is set up. C3 only where the
+  # installation may receive customer identifying data.
+  classification: "C2"
