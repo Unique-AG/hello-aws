@@ -31,15 +31,31 @@ data "aws_iam_policy_document" "chatbot_assume" {
 # Chatbot reads the alarm behind a notification to render it, so a channel
 # with no CloudWatch read loses the chart and the alarm history.
 data "aws_iam_policy_document" "chatbot_notifications" {
+  # Named rather than the documented Describe*/Get*/List*, which would also
+  # carry dashboards, insight rules and tags on every resource in the account.
   statement {
-    sid    = "ReadAlarmsToRenderThem"
+    sid    = "ReadThisInstallationsAlarms"
     effect = "Allow"
     actions = [
-      "cloudwatch:Describe*",
-      "cloudwatch:Get*",
-      "cloudwatch:List*",
+      "cloudwatch:DescribeAlarmHistory",
+      "cloudwatch:DescribeAlarms",
     ]
-    # These CloudWatch reads admit no resource-level permissions.
+    resources = [
+      "arn:aws:cloudwatch:${data.aws_region.current.id}:${data.aws_caller_identity.current.account_id}:alarm:${module.naming.id}-*",
+    ]
+  }
+
+  statement {
+    sid    = "ReadTheMetricBehindAnAlarm"
+    effect = "Allow"
+    actions = [
+      "cloudwatch:DescribeAlarmsForMetric",
+      "cloudwatch:GetMetricData",
+      "cloudwatch:GetMetricStatistics",
+      "cloudwatch:GetMetricWidgetImage",
+      "cloudwatch:ListMetrics",
+    ]
+    # None of these admits a resource-level scope.
     resources = ["*"]
   }
 }
