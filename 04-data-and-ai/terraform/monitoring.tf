@@ -104,8 +104,10 @@ data "aws_iam_policy_document" "grafana_assume" {
 resource "aws_iam_role" "grafana" {
   count = var.enable_managed_grafana ? 1 : 0
 
-  name               = "role-${module.naming.id}-grafana"
-  assume_role_policy = data.aws_iam_policy_document.grafana_assume[0].json
+  name = "role-${module.naming.id}-grafana"
+
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.grafana_assume[0].json
 
   tags = {
     Name = "role-${module.naming.id}-grafana"

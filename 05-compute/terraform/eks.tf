@@ -8,7 +8,8 @@
 
 # EKS Cluster IAM Role
 resource "aws_iam_role" "eks_cluster" {
-  name = "${module.naming.id}-eks-cluster-role"
+  name                 = "${module.naming.id}-eks-cluster-role"
+  permissions_boundary = local.permissions_boundary
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -356,7 +357,8 @@ resource "aws_security_group_rule" "eks_nodes_from_cluster" {
 
 # EKS Node Group IAM Role
 resource "aws_iam_role" "eks_node_group" {
-  name = "${module.naming.id}-eks-node-group-role"
+  name                 = "${module.naming.id}-eks-node-group-role"
+  permissions_boundary = local.permissions_boundary
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"

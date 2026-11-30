@@ -60,6 +60,8 @@ resource "aws_iam_role" "github_runners" {
 
   name = "${module.naming.id}-github-runners"
 
+  permissions_boundary = local.permissions_boundary
+
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [

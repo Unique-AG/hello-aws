@@ -40,6 +40,8 @@ resource "aws_iam_role" "github_actions" {
 
   name = local.github_actions_role_name
 
+  permissions_boundary = local.permissions_boundary
+
   assume_role_policy = data.aws_iam_policy_document.github_actions_assume_role[0].json
 
   tags = merge(

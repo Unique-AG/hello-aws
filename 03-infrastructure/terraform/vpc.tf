@@ -48,7 +48,8 @@ resource "aws_cloudwatch_log_group" "vpc_flow_logs" {
 }
 
 resource "aws_iam_role" "vpc_flow_logs" {
-  name = "${module.naming.id}-vpc-flow-logs"
+  name                 = "${module.naming.id}-vpc-flow-logs"
+  permissions_boundary = local.permissions_boundary
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
