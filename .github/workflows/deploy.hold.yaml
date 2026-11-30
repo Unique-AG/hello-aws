@@ -1,0 +1,42 @@
+name: '[tf] [sbx] Drift hold'
+
+# Merging to the deploy branch is the apply, so DLV-14's "applies nothing else
+# until a reviewed change adopts or removes the difference" has to be a check
+# on the advance rather than a pause in a runner — there is no runner to pause.
+on:
+  pull_request:
+    branches: [deploy/sbx]
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  hold:
+    name: 🛑 Unadopted drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          # The whole history, so the advance can be diffed against the branch
+          # it advances.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Standard library only, so there is nothing to install or pin.
+      - name: The check still catches what it is meant to
+        run: python3 scripts/check-drift-hold.py --selftest
+
+      - name: No layer this advance changes has unadopted drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
+          # Read as data, never evaluated: an expression inlined into the shell
+          # would run whatever a pull request title contained.
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "${BASE_REF}"
+          python3 scripts/check-drift-hold.py
