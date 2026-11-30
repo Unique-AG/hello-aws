@@ -77,7 +77,9 @@ resource "aws_cloudwatch_metric_alarm" "nat_packets_drop" {
 # alarm descriptions for the wiki path, so the form matters.
 
 locals {
-  playbook_user_path = "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2914942977"
+  # Empty base means no link rather than a dangling page number, so an
+  # installation that has not mirrored the playbooks reads cleanly.
+  playbook_user_path = var.playbook_base_url == "" ? "" : "${var.playbook_base_url}/2914942977 — "
 }
 
 # R1 (Critical) — the user path's error rate against its availability
@@ -105,7 +107,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_user_path_burn" {
   evaluation_periods  = 1
   threshold           = local.user_path_fast_burn_percent
   treat_missing_data  = "notBreaching"
-  alarm_description   = "${local.playbook_user_path} — 5xx above ${local.user_path_fast_burn_percent}% of requests over ${each.key}. One window of the burn-rate pair; the composite alarm is the one that reports."
+  alarm_description   = "${local.playbook_user_path}5xx above ${local.user_path_fast_burn_percent}% of requests over ${each.key}. One window of the burn-rate pair; the composite alarm is the one that reports."
 
   # A rate, not a count: a busy installation and a quiet one should alarm at
   # the same quality of service.
@@ -160,7 +162,7 @@ resource "aws_cloudwatch_composite_alarm" "alb_user_path_error_budget" {
   count = var.enable_ingress_nlb ? 1 : 0
 
   alarm_name        = "${module.naming.id}-alb-user-path-error-budget"
-  alarm_description = "${local.playbook_user_path} — the user path is spending its error budget 14.4x faster than ${var.user_path_availability_objective_percent}% a month allows, over both an hour and five minutes. Left alone it spends 2% of the month in an hour."
+  alarm_description = "${local.playbook_user_path}the user path is spending its error budget 14.4x faster than ${var.user_path_availability_objective_percent}% a month allows, over both an hour and five minutes. Left alone it spends 2% of the month in an hour."
   alarm_actions     = [aws_sns_topic.alerts.arn]
   ok_actions        = [aws_sns_topic.alerts.arn]
 
@@ -186,7 +188,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_no_healthy_targets" {
   statistic           = "Maximum"
   threshold           = 1
   treat_missing_data  = "breaching"
-  alarm_description   = "${local.playbook_user_path} — nothing is registered and healthy behind the internal ALB, so the user path returns 503 before a target is chosen. Independent of request volume, unlike the burn-rate alarms."
+  alarm_description   = "${local.playbook_user_path}nothing is registered and healthy behind the internal ALB, so the user path returns 503 before a target is chosen. Independent of request volume, unlike the burn-rate alarms."
   alarm_actions       = [aws_sns_topic.alerts.arn]
   ok_actions          = [aws_sns_topic.alerts.arn]
 
@@ -209,7 +211,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_unhealthy_targets" {
   statistic           = "Maximum"
   threshold           = 0
   treat_missing_data  = "notBreaching"
-  alarm_description   = "${local.playbook_user_path} — the internal ALB has an unhealthy target. Targets are the ingress NLB's own endpoints, one per private subnet, so one unhealthy target is an availability zone off the user path."
+  alarm_description   = "${local.playbook_user_path}the internal ALB has an unhealthy target. Targets are the ingress NLB's own endpoints, one per private subnet, so one unhealthy target is an availability zone off the user path."
   alarm_actions       = [aws_sns_topic.alerts.arn]
   ok_actions          = [aws_sns_topic.alerts.arn]
 
