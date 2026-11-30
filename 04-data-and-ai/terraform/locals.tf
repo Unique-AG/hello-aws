@@ -21,6 +21,7 @@ locals {
     s3_gateway_endpoint_id      = try(data.terraform_remote_state.infrastructure.outputs.s3_gateway_endpoint_id, null)
     kms_key_prometheus_arn      = try(data.terraform_remote_state.infrastructure.outputs.kms_key_prometheus_arn, null)
     kms_key_grafana_arn         = try(data.terraform_remote_state.infrastructure.outputs.kms_key_grafana_arn, null)
+    sns_topic_alerts_arn        = data.terraform_remote_state.infrastructure.outputs.sns_topic_alerts_arn
   }
 }
 
