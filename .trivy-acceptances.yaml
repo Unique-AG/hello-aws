@@ -1,0 +1,16 @@
+# Vulnerability findings this installation carries on purpose.
+#
+# CA 9.3 allows a finding to stand under "an acceptance with an expiry date and
+# an exception record". This file is that record. An entry past its date fails
+# the scan rather than lapsing quietly, so an acceptance cannot become
+# permanent by being forgotten.
+#
+# Scope: the nightly image scan only. Terraform misconfigurations live in
+# .trivyignore.yaml, which trivy reads directly.
+#
+#   - id: CVE-2025-00000
+#     images: ["mirror/grafana/"]   # substring match; omit to accept everywhere
+#     expires: 2026-12-31           # YYYY-MM-DD, UTC
+#     owner: platform engineering
+#     statement: why this is carried, and what would close it
+acceptances: []

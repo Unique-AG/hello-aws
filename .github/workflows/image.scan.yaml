@@ -137,6 +137,19 @@ jobs:
       matrix:
         image: ${{ fromJson(needs.inventory.outputs.images) }}
     steps:
+      # For .trivy-acceptances.yaml. Nothing else in this job reads the tree,
+      # and nothing needs git afterwards, so the credential is not kept.
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Install yq
+        run: |
+          set -euo pipefail
+          curl -sSL "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64" -o yq
+          echo "${YQ_SHA256}  yq" | sha256sum -c -
+          sudo install -m 0755 yq /usr/local/bin/yq
+
       # Only our own mirror needs a login. A public image must still be scanned
       # when that login is impossible, so both AWS steps are skipped for one.
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
@@ -172,9 +185,44 @@ jobs:
         run: |
           set -euo pipefail
           v() { jq "$1" trivy.json; }
-          gate_vulns=$(v '[.Results[]? | (.Vulnerabilities // [])[]
+
+          # Before any exit below: the upload runs on always(), and without
+          # this every job would upload as "trivy-" and collide.
+          echo "SLUG=$(printf '%s' "$IMAGE" | tr '/:@' '___')" >> "$GITHUB_ENV"
+
+          # An acceptance past its date fails the scan: CA 9.3 allows a finding
+          # to stand under a dated exception, not under a forgotten one.
+          yq -o=json '.' .trivy-acceptances.yaml > acceptances.json
+          today=$(date -u +%F)
+          expired=$(jq -r --arg t "$today" '[(.acceptances // [])[]
+            | select((.expires // "1970-01-01") < $t) | .id] | join(", ")' acceptances.json)
+          if [ -n "$expired" ]; then
+            echo "::error::expired acceptance(s) in .trivy-acceptances.yaml: ${expired}"
+            exit 1
+          fi
+          accepted=$(jq -c --arg img "$IMAGE" '[(.acceptances // [])[]
+            | select(((.images // []) | length) == 0
+                     or ((.images // []) | any(. as $p | $img | contains($p))))
+            | .id] | unique' acceptances.json)
+
+          # The gate covers what this installation can act on. An OS package has
+          # a newer image to move to; a vulnerability compiled into a vendor's
+          # Go binary does not, and blocking on it only teaches people to ignore
+          # a permanently red check. Those are counted and reported instead.
+          gate_vulns=$(jq --argjson acc "$accepted" '[.Results[]?
+            | select(.Class == "os-pkgs") | (.Vulnerabilities // [])[] | . as $v
+            | select((.Severity == "HIGH" or .Severity == "CRITICAL")
+                     and ((.FixedVersion // "") != "")
+                     and (($acc | index($v.VulnerabilityID)) == null))] | length' trivy.json)
+          lang_vulns=$(v '[.Results[]? | select(.Class != "os-pkgs")
+            | (.Vulnerabilities // [])[]
             | select((.Severity == "HIGH" or .Severity == "CRITICAL")
                      and ((.FixedVersion // "") != ""))] | length')
+          accepted_hits=$(jq --argjson acc "$accepted" '[.Results[]?
+            | select(.Class == "os-pkgs") | (.Vulnerabilities // [])[] | . as $v
+            | select((.Severity == "HIGH" or .Severity == "CRITICAL")
+                     and ((.FixedVersion // "") != "")
+                     and (($acc | index($v.VulnerabilityID)) != null))] | length' trivy.json)
           gate_secrets=$(v '[.Results[]? | (.Secrets // [])[]
             | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length')
           secrets_total=$(v '[.Results[]? | (.Secrets // []) | length] | add // 0')
@@ -190,13 +238,19 @@ jobs:
               echo "| ${s} | ${n} | ${f} |"
             done
             echo
+            echo "Gated (OS packages, fixable, not accepted): ${gate_vulns}"
+            echo "Accepted under a dated exception: ${accepted_hits}"
+            echo "Reported only (vendor binaries, fixable): ${lang_vulns}"
             echo "Secrets: ${secrets_total} (HIGH/CRITICAL: ${gate_secrets})"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "SLUG=$(printf '%s' "$IMAGE" | tr '/:@' '___')" >> "$GITHUB_ENV"
-
           if [ "$gate_vulns" -gt 0 ] || [ "$gate_secrets" -gt 0 ]; then
-            echo "::error::${IMAGE}: ${gate_vulns} fixable HIGH/CRITICAL vulnerability(ies), ${gate_secrets} HIGH/CRITICAL secret(s)"
+            if [ "$gate_vulns" -gt 0 ]; then
+              echo "::error::${IMAGE}: ${gate_vulns} fixable HIGH/CRITICAL OS-package vulnerability(ies). Move to a newer image, or record a dated acceptance in .trivy-acceptances.yaml."
+            fi
+            if [ "$gate_secrets" -gt 0 ]; then
+              echo "::error::${IMAGE}: ${gate_secrets} HIGH/CRITICAL secret(s). An acceptance does not cover these — the secret has to leave the image, and be rotated."
+            fi
             exit 1
           fi
 
