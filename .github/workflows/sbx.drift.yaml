@@ -12,6 +12,8 @@ on:
 permissions:
   id-token: write
   contents: read
+  # A drift finding has to outlive the run that found it, or nobody owns it.
+  issues: write
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
@@ -73,6 +75,69 @@ jobs:
           tail -60 plan.txt
           case "$rc" in
             0) echo "::notice title=${{ matrix.layer }}::no drift" ;;
-            2) echo "::error title=${{ matrix.layer }}::drifted — the plan above is what the cluster is missing"; exit 1 ;;
-            *) echo "::error title=${{ matrix.layer }}::plan failed"; exit 1 ;;
+            2) echo "::error title=${{ matrix.layer }}::drifted — the plan above is what the cluster is missing" ;;
+            *) echo "::error title=${{ matrix.layer }}::plan failed" ;;
           esac
+
+      - name: Record the drift where it can be owned
+        # Runs on every outcome: a clean plan has to close the issue, or a
+        # drift fixed out of band would hold every later advance for ever.
+        if: ${{ !cancelled() && steps.plan.conclusion != 'skipped' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAYER: ${{ matrix.layer }}
+          RC: ${{ steps.plan.outputs.rc }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        working-directory: ${{ matrix.layer }}/terraform
+        run: |
+          set -euo pipefail
+          label="drift:${LAYER}"
+          gh label create "$label" --color B60205 \
+            --description "Terraform drift detected in ${LAYER}" >/dev/null 2>&1 || true
+
+          existing=$(gh issue list --label "$label" --state open \
+            --json number --jq '.[0].number // empty')
+
+          if [ "$RC" = "0" ]; then
+            if [ -n "$existing" ]; then
+              gh issue close "$existing" \
+                --comment "The ${LAYER} plan is empty again as of ${RUN}. Closed automatically; reopen by drifting."
+              echo "closed #${existing}"
+            else
+              echo "no drift, no open issue"
+            fi
+            exit 0
+          fi
+
+          # Resource addresses and the counts, not the plan body: the diff
+          # carries attribute values and this repository is public.
+          addresses=$(grep -E '^  # ' plan.txt | sed 's/^  # //' | head -40 || true)
+          summary=$(grep -E '^(Plan:|Error:)' plan.txt | tail -1 || true)
+          [ -n "$summary" ] || summary="the plan did not complete; see the run"
+
+          body=$(printf '%s\n' \
+            "\`${LAYER}\` differs from what is deployed." \
+            "" \
+            "**${summary}**" \
+            "" \
+            "Resources the plan would touch:" \
+            "" \
+            '```' \
+            "${addresses:-none reported}" \
+            '```' \
+            "" \
+            "The full plan is in the run log: ${RUN}" \
+            "" \
+            "An advance that changes this layer is held until a pull request references this issue, adopting the difference in code or removing it. This issue closes itself when the plan is empty again.")
+
+          if [ -n "$existing" ]; then
+            gh issue edit "$existing" --body "$body"
+            gh issue comment "$existing" --body "Still drifted as of ${RUN}."
+            echo "refreshed #${existing}"
+          else
+            gh issue create --title "drift: ${LAYER}" --label "$label" --body "$body"
+          fi
+
+      - name: Fail the run if this layer drifted
+        if: ${{ steps.plan.outputs.rc != '0' }}
+        run: exit 1
