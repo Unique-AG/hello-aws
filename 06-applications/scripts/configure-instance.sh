@@ -117,6 +117,10 @@ aws:
     thirdParty:
       accountId: "000000000000"
       prefix: uniquecr
+data:
+  # C2 or C3, chosen when the installation is set up (AWS-DAT-03). C3 only
+  # where the installation may receive customer identifying data.
+  classification: "<DATA_CLASSIFICATION>"
 zitadel:
   projectId: "<ZITADEL_PROJECT_ID>"
   clientId: "<ZITADEL_CLIENT_ID>"
@@ -222,6 +226,12 @@ TO_ECR_PRIMARY_PREFIX=$(yq '.aws.ecr.primary.prefix' "$CONFIG")
 TO_ECR_THIRDPARTY_ACCOUNT=$(yq '.aws.ecr.thirdParty.accountId' "$CONFIG")
 TO_ECR_THIRDPARTY_PREFIX=$(yq '.aws.ecr.thirdParty.prefix' "$CONFIG")
 TO_KMS_KEY_ARN=$(yq '.aws.kms.keyArn' "$CONFIG")
+TO_DATA_CLASSIFICATION=$(yq '.data.classification // ""' "$CONFIG")
+if [[ "$TO_DATA_CLASSIFICATION" != "C2" && "$TO_DATA_CLASSIFICATION" != "C3" ]]; then
+  echo "ERROR: data.classification in $CONFIG must be C2 or C3, not '${TO_DATA_CLASSIFICATION}'."
+  echo "       It tags the volumes under the search index, vector index and queue."
+  exit 1
+fi
 TO_EKS_CLUSTER_NAME=$(yq '.aws.eks.clusterName' "$CONFIG")
 TO_NAMING_PREFIX=$(yq '.aws.eks.namingPrefix // "<NAMING_PREFIX>"' "$CONFIG")
 TO_VPC_ID=$(yq '.aws.vpc.id' "$CONFIG")
@@ -267,6 +277,23 @@ do_sed() {
   else
     sed -i "$pattern" "$@"
   fi
+}
+
+# Set every data:Classification= tag to the class the owner chose, whatever
+# the tag holds now. Normalised rather than diffed from a previous value: the
+# state file is git-ignored, so a clone of a deploy branch can carry a rendered
+# tag with no record of what it was, and a diff would have nothing to match.
+# Anchored on the whole tag, so the bare C2 in EC2NodeClass is never touched.
+set_classification_tags() {
+  local new="$1"
+  while IFS= read -r -d '' file; do
+    if grep -q 'data:Classification=' "$file"; then
+      do_sed "s|data:Classification=[A-Za-z0-9<>_-]*|data:Classification=${new}|g" "$file"
+    fi
+  done < <(find "$ENV_DIR" -name '*.yaml' \
+    -not -name 'instance-config.yaml' \
+    -not -name '.instance-applied.yaml' \
+    -print0)
 }
 
 # Replace a string in all YAML files under the environment directory
@@ -376,6 +403,10 @@ replace_all "$FROM_TG_HTTPS_ARN" "$TO_TG_HTTPS_ARN"
 echo "  KMS key ARN ..."
 replace_all "<KMS_KEY_ARN>" "$TO_KMS_KEY_ARN"
 replace_all "$FROM_KMS_KEY_ARN" "$TO_KMS_KEY_ARN"
+
+# 3a. Data classification.
+echo "  Data classification ..."
+set_classification_tags "$TO_DATA_CLASSIFICATION"
 
 # 3b. Bedrock inference profile ID (before account ID and region, since ARN contains both)
 echo "  Bedrock Cohere Embed v4 profile ID ..."
