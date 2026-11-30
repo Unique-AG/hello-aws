@@ -16,7 +16,7 @@ resources:
       # RabbitMQ — hold customer data, and Terraform never sees their volumes.
       # C2 is PA 4.1's baseline; an installation that may receive customer
       # identifying data sets C3 here and in the layers' data_classification.
-      tagSpecification_1: "data:Classification=C2"
+      tagSpecification_1: "data:Classification=<DATA_CLASSIFICATION>"
     volumeBindingMode: WaitForFirstConsumer
     allowVolumeExpansion: true
     reclaimPolicy: Delete

@@ -306,9 +306,8 @@ variable "enable_connectivity_account_role" {
 }
 
 variable "data_classification" {
-  description = "Class for stores that can hold customer data. PA 4.1 puts customer content and everything derived from it at C2, and C3 only where the installation may receive customer identifying data."
+  description = "Class for stores that can hold customer data, chosen when the installation is set up. PA 4.1 puts customer content and everything derived from it at C2, and C3 only where the installation may receive customer identifying data. No default: the owner chooses."
   type        = string
-  default     = "C2"
 
   validation {
     condition     = contains(["C2", "C3"], var.data_classification)

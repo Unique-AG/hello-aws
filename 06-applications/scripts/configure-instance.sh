@@ -78,6 +78,10 @@ aws:
   hostedZoneID: "<AWS_HOSTED_ZONE_ID>"
   kms:
     keyArn: "<KMS_KEY_ARN>"
+data:
+  # C2 or C3, chosen when the installation is set up (AWS-DAT-03). C3 only
+  # where the installation may receive customer identifying data.
+  classification: "<DATA_CLASSIFICATION>"
   eks:
     clusterName: "<EKS_CLUSTER_NAME>"
     # Resource-name prefix, which is the cluster name without its eks- prefix.
@@ -160,6 +164,7 @@ FROM_ECR_PRIMARY_PREFIX=$(yq '.aws.ecr.primary.prefix' "$FROM")
 FROM_ECR_THIRDPARTY_ACCOUNT=$(yq '.aws.ecr.thirdParty.accountId' "$FROM")
 FROM_ECR_THIRDPARTY_PREFIX=$(yq '.aws.ecr.thirdParty.prefix' "$FROM")
 FROM_KMS_KEY_ARN=$(yq '.aws.kms.keyArn' "$FROM")
+FROM_DATA_CLASSIFICATION=$(yq '.data.classification // "<DATA_CLASSIFICATION>"' "$FROM")
 FROM_EKS_CLUSTER_NAME=$(yq '.aws.eks.clusterName' "$FROM")
 FROM_NAMING_PREFIX=$(yq '.aws.eks.namingPrefix // "<NAMING_PREFIX>"' "$FROM")
 FROM_VPC_ID=$(yq '.aws.vpc.id' "$FROM")
@@ -222,6 +227,7 @@ TO_ECR_PRIMARY_PREFIX=$(yq '.aws.ecr.primary.prefix' "$CONFIG")
 TO_ECR_THIRDPARTY_ACCOUNT=$(yq '.aws.ecr.thirdParty.accountId' "$CONFIG")
 TO_ECR_THIRDPARTY_PREFIX=$(yq '.aws.ecr.thirdParty.prefix' "$CONFIG")
 TO_KMS_KEY_ARN=$(yq '.aws.kms.keyArn' "$CONFIG")
+TO_DATA_CLASSIFICATION=$(yq '.data.classification // "<DATA_CLASSIFICATION>"' "$CONFIG")
 TO_EKS_CLUSTER_NAME=$(yq '.aws.eks.clusterName' "$CONFIG")
 TO_NAMING_PREFIX=$(yq '.aws.eks.namingPrefix // "<NAMING_PREFIX>"' "$CONFIG")
 TO_VPC_ID=$(yq '.aws.vpc.id' "$CONFIG")
@@ -376,6 +382,13 @@ replace_all "$FROM_TG_HTTPS_ARN" "$TO_TG_HTTPS_ARN"
 echo "  KMS key ARN ..."
 replace_all "<KMS_KEY_ARN>" "$TO_KMS_KEY_ARN"
 replace_all "$FROM_KMS_KEY_ARN" "$TO_KMS_KEY_ARN"
+
+# 3a. Data classification. Always through the whole tag, never the bare value:
+# C2 is two characters and appears in EC2NodeClass and in prose across seven
+# overlay files, so a bare replacement would write EC3NodeClass.
+echo "  Data classification ..."
+replace_all "data:Classification=<DATA_CLASSIFICATION>" "data:Classification=${TO_DATA_CLASSIFICATION}"
+replace_all "data:Classification=${FROM_DATA_CLASSIFICATION}" "data:Classification=${TO_DATA_CLASSIFICATION}"
 
 # 3b. Bedrock inference profile ID (before account ID and region, since ARN contains both)
 echo "  Bedrock Cohere Embed v4 profile ID ..."
