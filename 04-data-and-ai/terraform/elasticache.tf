@@ -77,8 +77,9 @@ resource "aws_elasticache_replication_group" "redis" {
   }
 
   tags = {
-    Name    = "redis-${module.naming.id}"
-    Purpose = "redis-cache"
+    Name                  = "redis-${module.naming.id}"
+    Purpose               = "redis-cache"
+    "data:Classification" = var.data_classification
   }
 }
 

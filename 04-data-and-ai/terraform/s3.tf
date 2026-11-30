@@ -13,8 +13,9 @@ resource "aws_s3_bucket" "application_data" {
   force_destroy = var.s3_force_destroy
 
   tags = merge(module.naming.tags, {
-    Name    = "s3-${module.naming.id}-application-data-${random_string.s3_suffix.result}"
-    Purpose = "application-data"
+    Name                  = "s3-${module.naming.id}-application-data-${random_string.s3_suffix.result}"
+    Purpose               = "application-data"
+    "data:Classification" = var.data_classification
   })
 }
 
@@ -144,8 +145,9 @@ resource "aws_s3_bucket" "ai_data" {
   force_destroy = var.s3_force_destroy
 
   tags = merge(module.naming.tags, {
-    Name    = "s3-${module.naming.id}-ai-data-${random_string.s3_suffix.result}"
-    Purpose = "ai-data"
+    Name                  = "s3-${module.naming.id}-ai-data-${random_string.s3_suffix.result}"
+    Purpose               = "ai-data"
+    "data:Classification" = var.data_classification
   })
 }
 
