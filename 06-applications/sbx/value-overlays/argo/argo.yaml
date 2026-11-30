@@ -63,10 +63,9 @@ configs:
         g, maintain, role:admin
         g, infrastructure_support, role:admin
         g, system_support, role:admin
-        # The Entra app maps Developer to this role. Read-only rather than
-        # admin: it is a wider population than the three above, and without a
-        # binding it would land on the no-access default instead.
-        g, application_support, role:readonly
+        # The Entra app maps Developer to application_support. The binding
+        # below predates staff sign-in and has never had anyone behind it;
+        # turning sign-in on is what makes it effective.
         g, application_support, role:admin
         ################### POLICIES #####################
         # role:sync-only

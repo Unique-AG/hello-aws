@@ -64,3 +64,11 @@ zitadel:
   projectId: "<ZITADEL_PROJECT_ID>"
   clientId: "<ZITADEL_CLIENT_ID>"
   orgId: "<ZITADEL_ORG_ID>"
+entra:
+  # Staff SSO, from the identity layer's aws_instances_sso output. All
+  # identifiers, not credentials; the one secret stays in Key Vault.
+  tenantId: ""
+  ssoClientId: ""
+  readerClientId: ""
+  vaultUrl: ""
+  secretName: ""
