@@ -1,6 +1,12 @@
 spec:
   name: storage-class-gp3
   autoSync: true
+  # The StorageClass is force-replaced when it changes, because its parameters
+  # cannot be patched. This keeps a sync that finds nothing to do from
+  # recreating it anyway, and with it the moment where the cluster has no
+  # default class.
+  syncOptions:
+    - ApplyOutOfSyncOnly=true
   sources:
     - chart: raw
       repoURL: "https://bedag.github.io/helm-charts"
