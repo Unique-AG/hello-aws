@@ -84,16 +84,18 @@ resource "aws_cloudwatch_metric_alarm" "aurora_replica_lag" {
 # R11 — ElastiCache
 #######################################
 
+# Of the two, only the eviction-counted percentage is published per replication
+# group; DatabaseMemoryUsagePercentage and Evictions carry CacheClusterId.
 resource "aws_cloudwatch_metric_alarm" "valkey_memory" {
   alarm_name          = "${module.naming.id}-valkey-memory"
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 3
-  metric_name         = "DatabaseMemoryUsagePercentage"
+  metric_name         = "DatabaseMemoryUsageCountedForEvictPercentage"
   namespace           = "AWS/ElastiCache"
   period              = 300
   statistic           = "Average"
   threshold           = var.valkey_memory_alarm_percent
-  alarm_description   = "${local.playbook_valkey} — cache memory above ${var.valkey_memory_alarm_percent}%. Past this the cache starts evicting, and the eviction alarm follows rather than leads."
+  alarm_description   = "${local.playbook_valkey} — cache memory above ${var.valkey_memory_alarm_percent}% of what counts towards eviction. Past this the cache starts evicting, and the eviction alarm follows rather than leads."
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
 
@@ -102,8 +104,15 @@ resource "aws_cloudwatch_metric_alarm" "valkey_memory" {
   }
 }
 
+# Named rather than read from member_clusters, which is computed: a for_each
+# over it cannot be resolved at plan time on a first install.
 resource "aws_cloudwatch_metric_alarm" "valkey_evictions" {
-  alarm_name          = "${module.naming.id}-valkey-evictions"
+  for_each = toset([
+    for i in range(var.elasticache_num_cache_nodes) :
+    format("%s-%03d", aws_elasticache_replication_group.redis.replication_group_id, i + 1)
+  ])
+
+  alarm_name          = "${module.naming.id}-valkey-evictions-${each.value}"
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 2
   metric_name         = "Evictions"
@@ -112,12 +121,12 @@ resource "aws_cloudwatch_metric_alarm" "valkey_evictions" {
   statistic           = "Sum"
   threshold           = 0
   treat_missing_data  = "notBreaching"
-  alarm_description   = "${local.playbook_valkey} — the cache is evicting keys. Zero is the threshold because an eviction means the working set no longer fits, whatever the rate."
+  alarm_description   = "${local.playbook_valkey} — cache node ${each.value} is evicting keys. Zero is the threshold because an eviction means the working set no longer fits, whatever the rate."
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
 
   dimensions = {
-    ReplicationGroupId = aws_elasticache_replication_group.redis.replication_group_id
+    CacheClusterId = each.value
   }
 }
 
