@@ -257,6 +257,12 @@ defaultRules:
   create: true
   additionalRuleLabels:
     team: infra
+  # PLAYBOOK_BASE_URL is this installation's playbook root. The page numbers
+  # after it are the ones Unique publishes, so an installation with its own
+  # playbooks sets it only once they are mirrored. Left unset the annotations
+  # keep this token rather than a half-formed URL, so an unset installation
+  # reads as unset, and the group can simply be deleted if it is not wanted.
+  #
   # The chart's own runbook_url points upstream, which does not count as a
   # link to a playbook. It cannot be overridden from here — setting it would
   # emit the key twice in one mapping, which a parser resolves to the chart's
@@ -272,31 +278,31 @@ defaultRules:
   # network alert is in its own group, which goes to node health with the rest.
   additionalRuleGroupAnnotations:
     alertmanager:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2948038677"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2948038677"
     general:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2946629816"
     prometheus:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2946629816"
     prometheusOperator:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2946629816"
     kubeStateMetrics:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2946629816"
     configReloaders:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2946629816"
     kubernetesApps:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
     kubernetesResources:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
     kubernetesStorage:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
     kubernetesSystem:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
     kubelet:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
     nodeExporterAlerting:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
     network:
-      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+      playbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
   disabled:
     InfoInhibitor: true
     KubeCPUOvercommit: true
@@ -350,7 +356,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
-              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+              runbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
               summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} restarting frequently"
               description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} has restarted {{ $value }} times in the last hour."
           - alert: KubeContainerOOMKilled
@@ -360,7 +366,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
-              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+              runbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
               summary: "Container {{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} was OOM killed"
               description: "Container {{ $labels.container }} was terminated due to OOM in pod {{ $labels.pod }}."
       - name: resource-alerts
@@ -376,7 +382,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
-              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+              runbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
               summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} CPU usage > 80%"
               description: "Pod {{ $labels.pod }} is using more than 80% of its CPU request for 15 minutes."
           - alert: PodNearMemoryLimit
@@ -390,7 +396,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
-              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+              runbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
               summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} memory usage > 90% of limit"
               description: "Pod {{ $labels.pod }} is using more than 90% of its memory limit for 15 minutes."
           - alert: PVCHighUsage
@@ -404,7 +410,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
-              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+              runbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
               summary: "PVC {{ $labels.persistentvolumeclaim }} in {{ $labels.namespace }} is > 80% full"
               description: "PVC {{ $labels.persistentvolumeclaim }} has less than 20% space remaining."
       - name: user-path-availability
@@ -421,7 +427,7 @@ additionalPrometheusRulesMap:
               severity: critical
               team: infra
             annotations:
-              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+              runbook_url: "<PLAYBOOK_BASE_URL>/2929590317"
               summary: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has no ready replica"
               description: "Deployment {{ $labels.deployment }} wants replicas and none are ready; nothing is serving this service."
       - name: argocd-alerts
@@ -437,7 +443,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
-              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947514451"
+              runbook_url: "<PLAYBOOK_BASE_URL>/2947514451"
               summary: "Argo CD application {{ $labels.name }} is out of sync"
               description: "Application {{ $labels.name }} has been out of sync for 15 minutes; the cluster no longer matches the repository."
           - alert: ArgoCDAppDegraded
@@ -447,7 +453,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
-              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947514451"
+              runbook_url: "<PLAYBOOK_BASE_URL>/2947514451"
               summary: "Argo CD application {{ $labels.name }} is not healthy"
               description: "Application {{ $labels.name }} has not been healthy for 15 minutes."
       - name: rabbitmq-alerts
@@ -459,7 +465,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
-              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947481747"
+              runbook_url: "<PLAYBOOK_BASE_URL>/2947481747"
               summary: "RabbitMQ queue {{ $labels.queue }} has {{ $value }} ready messages"
               description: "Queue {{ $labels.queue }} has more than 20 ready messages for 10 minutes, indicating backpressure."
           # R8. Depth held for 15 minutes, not a single message: ingestion
@@ -476,7 +482,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
-              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947481747"
+              runbook_url: "<PLAYBOOK_BASE_URL>/2947481747"
               summary: "Dead-letter queue {{ $labels.queue }} is holding {{ $value }} messages"
               description: "Queue {{ $labels.queue }} has held messages for 15 minutes; its consumer is not draining them."
       - name: kong-alerts
@@ -504,6 +510,6 @@ additionalPrometheusRulesMap:
               severity: critical
               team: infra
             annotations:
-              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2914942977"
+              runbook_url: "<PLAYBOOK_BASE_URL>/2914942977"
               summary: "Kong service {{ $labels.service }} is spending its error budget 14.4x too fast"
               description: "Service {{ $labels.service }} is returning 5xx above 0.72% of requests over both an hour and five minutes. Left alone it spends 2% of the month's budget in an hour."
