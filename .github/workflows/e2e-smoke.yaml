@@ -11,6 +11,11 @@ permissions:
 concurrency:
   group: e2e-aws-suite
   cancel-in-progress: false
+  # Without this a pending run is evicted by the next arrival, and with a
+  # watchdog every five minutes a deploy's smoke would rarely get to start.
+  # Only this workflow queues: the watchdog wants the current moment, not a
+  # backlog of stale runs replayed after a fifty-minute suite.
+  queue: max
 
 on:
   workflow_dispatch:
