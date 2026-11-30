@@ -73,6 +73,66 @@ jobs:
           for n in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; do
             printf '%s=\n' "$n" >> "$GITHUB_ENV"
           done
+      - name: Wait for the front door to hold steady
+        # A terraform apply returns when the API accepted the change, not when
+        # Argo CD has finished rolling the workloads it changed. Without this
+        # the suite opens a session against a pod that is about to terminate
+        # and reports a red run for a good apply — which is how a post-deploy
+        # check gets switched off before it ever catches a bad one.
+        env:
+          READY_BUDGET_SECONDS: "600"
+          READY_INTERVAL_SECONDS: "10"
+          READY_CONSECUTIVE: "3"
+        run: |
+          set -uo pipefail
+
+          app="${CHAT_APP_URL:-}"
+          idp="${ZITADEL_DOMAIN:-}"
+          if [ -z "$app" ] && [ -n "${BASE_DOMAIN:-}" ]; then app="https://${BASE_DOMAIN}/chat"; fi
+          if [ -z "$idp" ] && [ -n "${BASE_DOMAIN:-}" ]; then idp="https://id.${BASE_DOMAIN}"; fi
+          if [ -z "$app" ] || [ -z "$idp" ]; then
+            echo "::error::No app or identity URL to poll. The suite credentials must set BASE_DOMAIN, or CHAT_APP_URL and ZITADEL_DOMAIN."
+            exit 1
+          fi
+
+          attempts=$(( READY_BUDGET_SECONDS / READY_INTERVAL_SECONDS ))
+          streak=0
+          last="nothing tried yet"
+
+          for _ in $(seq 1 "$attempts"); do
+            ok=1
+            for pair in "app:$app" "identity:$idp"; do
+              name="${pair%%:*}"
+              url="${pair#*:}"
+              # curl prints 000 itself on a connection failure, so only its
+              # exit status needs swallowing.
+              code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$url" 2>/dev/null || true)
+              case "$code" in
+                2*|3*) ;;
+                *) ok=0; last="$name answered $code" ;;
+              esac
+            done
+
+            if [ "$ok" -eq 1 ]; then
+              streak=$(( streak + 1 ))
+              if [ "$streak" -ge "$READY_CONSECUTIVE" ]; then
+                echo "Both endpoints served $streak checks in a row. Starting the suite."
+                exit 0
+              fi
+            else
+              # A single good response proves nothing mid-rollout: the next pod
+              # to terminate takes it away again. Only an unbroken run counts.
+              if [ "$streak" -gt 0 ]; then
+                echo "Streak of $streak broken: $last"
+              fi
+              streak=0
+            fi
+            sleep "$READY_INTERVAL_SECONDS"
+          done
+
+          echo "::error::The deployment did not serve ${READY_CONSECUTIVE} consecutive checks within ${READY_BUDGET_SECONDS}s. This is a reachability failure, not a flaky test: $last"
+          exit 1
+
       - run: npm run test:smoke
       - name: Publish validation evidence
         # Counts only. The JSON report carries test output and artifacts are
