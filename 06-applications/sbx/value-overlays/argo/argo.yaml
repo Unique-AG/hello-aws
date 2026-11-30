@@ -10,12 +10,42 @@ global:
 redis:
   image:
     repository: 217381566492.dkr.ecr.us-east-1.amazonaws.com/public.ecr.aws/docker/library/redis
+controller:
+  # argocd_app_info, which the CA 14.2 sync and health rules read. The chart
+  # ships both of these off, so without them those rules have no series.
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
 repoServer:
   extraArgs:
     - --repo-cache-expiration=15m
 server:
   ingress:
     enabled: false
+  # useWorkloadIdentity reads a token file; it does not create one. On a
+  # cluster with Azure's webhook the webhook projects it, and EKS has no such
+  # webhook, so the projection is declared here. The audience is what the
+  # federated credential on the app registration trusts.
+  env:
+    - name: AZURE_FEDERATED_TOKEN_FILE
+      value: /var/run/secrets/azure/tokens/azure-identity-token
+    - name: AZURE_CLIENT_ID
+      value: 78d3c3cc-d560-4df5-a67b-943cb1a7a5b4
+    - name: AZURE_TENANT_ID
+      value: 99330c76-81d2-460e-861e-35af8e2a4266
+  volumes:
+    - name: azure-identity-token
+      projected:
+        sources:
+          - serviceAccountToken:
+              path: azure-identity-token
+              audience: api://AzureADTokenExchange
+              expirationSeconds: 3600
+  volumeMounts:
+    - name: azure-identity-token
+      mountPath: /var/run/secrets/azure/tokens
+      readOnly: true
 configs:
   params:
     server.basehref: /argo
@@ -26,6 +56,23 @@ configs:
     url: https://hello.aws.unique.dev/argo
     admin.enabled: true
     timeout.reconciliation: 30s
+    # Staff sign-in against Entra. No client secret: useWorkloadIdentity makes
+    # argocd-server present a federated token from its own service account as
+    # the client assertion, which the app registration trusts through the
+    # cluster's OIDC issuer.
+    oidc.config: |
+      name: Entra
+      issuer: https://login.microsoftonline.com/99330c76-81d2-460e-861e-35af8e2a4266/v2.0
+      clientID: 78d3c3cc-d560-4df5-a67b-943cb1a7a5b4
+      azure:
+        useWorkloadIdentity: true
+      requestedScopes:
+        - openid
+        - profile
+        - email
+      requestedIDTokenClaims:
+        roles:
+          essential: true
   rbac:
     create: true
     # no-access, as both fleet policies use: with SSO on, a default of
@@ -46,6 +93,9 @@ configs:
         g, maintain, role:admin
         g, infrastructure_support, role:admin
         g, system_support, role:admin
+        # The Entra app maps Developer to application_support. The binding
+        # below predates staff sign-in and has never had anyone behind it;
+        # turning sign-in on is what makes it effective.
         g, application_support, role:admin
         ################### POLICIES #####################
         # role:sync-only

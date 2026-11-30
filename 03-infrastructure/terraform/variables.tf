@@ -304,3 +304,41 @@ variable "enable_connectivity_account_role" {
   type        = bool
   default     = false
 }
+
+variable "data_classification" {
+  description = "Class for stores that can hold customer data, chosen when the installation is set up. PA 4.1 puts customer content and everything derived from it at C2, and C3 only where the installation may receive customer identifying data. No default: the owner chooses."
+  type        = string
+
+  validation {
+    condition     = contains(["C2", "C3"], var.data_classification)
+    error_message = "data_classification must be C2 or C3."
+  }
+}
+
+variable "user_path_min_requests_per_window" {
+  description = "Requests a burn-rate window needs before its error rate is judged. One error in 139 requests already reaches the 0.72% threshold, so a floor well above that is what stops a single failure paging; the five-minute window is the binding one. A number for the on-call owners to set."
+  type        = number
+  default     = 1000
+
+  validation {
+    condition     = var.user_path_min_requests_per_window >= 1
+    error_message = "user_path_min_requests_per_window must be at least 1."
+  }
+}
+
+variable "user_path_availability_objective_percent" {
+  description = "Monthly availability objective for the user path, from the Incident Response Process uptime target (OM 4.2). The error budget and the burn-rate alarm thresholds are derived from it; do not set a rate here."
+  type        = number
+  default     = 99.95
+
+  validation {
+    condition     = var.user_path_availability_objective_percent > 0 && var.user_path_availability_objective_percent < 100
+    error_message = "user_path_availability_objective_percent must be above 0 and below 100."
+  }
+}
+
+variable "playbook_base_url" {
+  description = "Where this installation's operational playbooks live, without a trailing slash, for example https://wiki.example.com/wiki/spaces/OPS/pages. Empty leaves the alarms without a link rather than a broken one. The page identifiers after it are the ones Unique publishes; an installation with its own playbooks sets this only once they are mirrored."
+  type        = string
+  default     = ""
+}

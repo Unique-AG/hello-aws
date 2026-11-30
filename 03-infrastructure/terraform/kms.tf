@@ -178,6 +178,46 @@ resource "aws_kms_key" "general" {
         Resource = "*"
       },
       {
+        # Without this an alarm transitions, fails to publish, and says so only
+        # in its own history: "does not have authorization to access the SNS
+        # topic encryption key".
+        Sid    = "Allow CloudWatch alarms to publish to the encrypted alerts topic"
+        Effect = "Allow"
+        Principal = {
+          Service = "cloudwatch.amazonaws.com"
+        }
+        Action = [
+          "kms:Decrypt",
+          "kms:GenerateDataKey*"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+          ArnLike = {
+            "aws:SourceArn" = "arn:aws:cloudwatch:${var.aws_region}:${data.aws_caller_identity.current.account_id}:alarm:*"
+          }
+        }
+      },
+      {
+        # The topic is encrypted, so a rule publishing to it needs the key.
+        # No condition: AWS does not support aws:SourceAccount, aws:SourceArn or
+        # aws:SourceOrgID here for EventBridge to an encrypted topic, and one
+        # would stop the delivery rather than narrow it. The topic policy
+        # carries the account restriction instead.
+        Sid    = "Allow EventBridge rules to publish to the encrypted alerts topic"
+        Effect = "Allow"
+        Principal = {
+          Service = "events.amazonaws.com"
+        }
+        Action = [
+          "kms:Decrypt",
+          "kms:GenerateDataKey*"
+        ]
+        Resource = "*"
+      },
+      {
         Sid    = "Allow EFS"
         Effect = "Allow"
         Principal = {
@@ -395,6 +435,11 @@ resource "aws_kms_key" "events" {
       {
         # The three actions EventBridge documents for a customer managed key.
         # Without them a delivery to an encrypted queue fails silently.
+        #
+        # aws:SourceArn carries the *rule* ARN on this call, not the queue's.
+        # Demonstrated on an isolated key: a matching pattern delivered in ten
+        # seconds, a deliberately non-matching one delivered nothing and left
+        # one FailedInvocation.
         Sid    = "Allow EventBridge to use the key"
         Effect = "Allow"
         Principal = {
@@ -406,6 +451,11 @@ resource "aws_kms_key" "events" {
           "kms:DescribeKey"
         ]
         Resource = "*"
+        Condition = {
+          ArnLike = {
+            "aws:SourceArn" = "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:rule/${module.naming.id}-karpenter-*"
+          }
+        }
       }
     ]
   })

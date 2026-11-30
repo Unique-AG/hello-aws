@@ -1,0 +1,66 @@
+# Staff SSO: the Entra client secret Zitadel signs in with.
+#
+# Only Zitadel needs a secret. Argo CD and Grafana authenticate to the same app
+# registration with a federated token from their own service account, so they
+# hold nothing.
+#
+# serviceAccountRef is not optional here. Without it the azurekv provider falls
+# back to AZURE_* environment variables injected by Azure's workload-identity
+# webhook, which EKS does not run, and the store fails to authenticate.
+resources:
+  - apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: zitadel-entra-reader
+      namespace: unique
+      annotations:
+        azure.workload.identity/client-id: 5ad41bb8-d5f9-4c58-bd43-97b242d67608
+        azure.workload.identity/tenant-id: 99330c76-81d2-460e-861e-35af8e2a4266
+
+  - apiVersion: external-secrets.io/v1beta1
+    kind: ClusterSecretStore
+    metadata:
+      name: azure-key-vault
+    spec:
+      provider:
+        azurekv:
+          authType: WorkloadIdentity
+          vaultUrl: https://kv-uq-identity-001.vault.azure.net/
+          # No tenantId here. The provider takes it from the service account's
+          # annotation, and having both is an error rather than agreement.
+          serviceAccountRef:
+            name: zitadel-entra-reader
+            namespace: unique
+      # The reader identity is granted one secret, but the store would reach
+      # any the vault later holds; this keeps it to the namespace that needs it.
+      conditions:
+        - namespaces:
+            - unique
+
+  - apiVersion: external-secrets.io/v1beta1
+    kind: ExternalSecret
+    metadata:
+      name: zitadel-entra
+      namespace: unique
+    spec:
+      # The module keeps two overlapping secrets so a rotation does not
+      # interrupt sign-in; an hour is well inside that overlap.
+      refreshInterval: 1h
+      secretStoreRef:
+        kind: ClusterSecretStore
+        name: azure-key-vault
+      target:
+        name: zitadel-entra
+      data:
+        - secretKey: clientId
+          remoteRef:
+            key: zitadel-entra-hello-aws
+            property: clientId
+        - secretKey: clientSecret
+          remoteRef:
+            key: zitadel-entra-hello-aws
+            property: clientSecret
+        - secretKey: tenantId
+          remoteRef:
+            key: zitadel-entra-hello-aws
+            property: tenantId

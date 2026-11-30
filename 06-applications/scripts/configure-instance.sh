@@ -117,6 +117,24 @@ aws:
     thirdParty:
       accountId: "000000000000"
       prefix: uniquecr
+data:
+  # C2 or C3, chosen when the installation is set up (AWS-DAT-03). C3 only
+  # where the installation may receive customer identifying data.
+  classification: "<DATA_CLASSIFICATION>"
+entra:
+  # Staff SSO. All identifiers, not credentials: each needs an Entra token or
+  # the cluster's federated service account before it does anything. The one
+  # secret stays in Key Vault and is read by External Secrets.
+  tenantId: "<ENTRA_TENANT_ID>"
+  ssoClientId: "<ENTRA_SSO_CLIENT_ID>"
+  readerClientId: "<ENTRA_READER_CLIENT_ID>"
+  vaultUrl: "<AZURE_KEY_VAULT_URL>"
+  secretName: "<ENTRA_SECRET_NAME>"
+playbooks:
+  # Where this installation's operational playbooks live, without a trailing
+  # slash. The page numbers in the alert annotations are the ones Unique
+  # publishes, so set this only once they are mirrored.
+  baseUrl: "<PLAYBOOK_BASE_URL>"
 zitadel:
   projectId: "<ZITADEL_PROJECT_ID>"
   clientId: "<ZITADEL_CLIENT_ID>"
@@ -160,6 +178,11 @@ FROM_ECR_PRIMARY_PREFIX=$(yq '.aws.ecr.primary.prefix' "$FROM")
 FROM_ECR_THIRDPARTY_ACCOUNT=$(yq '.aws.ecr.thirdParty.accountId' "$FROM")
 FROM_ECR_THIRDPARTY_PREFIX=$(yq '.aws.ecr.thirdParty.prefix' "$FROM")
 FROM_KMS_KEY_ARN=$(yq '.aws.kms.keyArn' "$FROM")
+FROM_ENTRA_TENANT_ID=$(yq '.entra.tenantId // "<ENTRA_TENANT_ID>"' "$FROM")
+FROM_ENTRA_SSO_CLIENT_ID=$(yq '.entra.ssoClientId // "<ENTRA_SSO_CLIENT_ID>"' "$FROM")
+FROM_ENTRA_READER_CLIENT_ID=$(yq '.entra.readerClientId // "<ENTRA_READER_CLIENT_ID>"' "$FROM")
+FROM_AZURE_KEY_VAULT_URL=$(yq '.entra.vaultUrl // "<AZURE_KEY_VAULT_URL>"' "$FROM")
+FROM_ENTRA_SECRET_NAME=$(yq '.entra.secretName // "<ENTRA_SECRET_NAME>"' "$FROM")
 FROM_EKS_CLUSTER_NAME=$(yq '.aws.eks.clusterName' "$FROM")
 FROM_NAMING_PREFIX=$(yq '.aws.eks.namingPrefix // "<NAMING_PREFIX>"' "$FROM")
 FROM_VPC_ID=$(yq '.aws.vpc.id' "$FROM")
@@ -222,6 +245,18 @@ TO_ECR_PRIMARY_PREFIX=$(yq '.aws.ecr.primary.prefix' "$CONFIG")
 TO_ECR_THIRDPARTY_ACCOUNT=$(yq '.aws.ecr.thirdParty.accountId' "$CONFIG")
 TO_ECR_THIRDPARTY_PREFIX=$(yq '.aws.ecr.thirdParty.prefix' "$CONFIG")
 TO_KMS_KEY_ARN=$(yq '.aws.kms.keyArn' "$CONFIG")
+TO_ENTRA_TENANT_ID=$(yq '.entra.tenantId // "<ENTRA_TENANT_ID>"' "$CONFIG")
+TO_ENTRA_SSO_CLIENT_ID=$(yq '.entra.ssoClientId // "<ENTRA_SSO_CLIENT_ID>"' "$CONFIG")
+TO_ENTRA_READER_CLIENT_ID=$(yq '.entra.readerClientId // "<ENTRA_READER_CLIENT_ID>"' "$CONFIG")
+TO_AZURE_KEY_VAULT_URL=$(yq '.entra.vaultUrl // "<AZURE_KEY_VAULT_URL>"' "$CONFIG")
+TO_ENTRA_SECRET_NAME=$(yq '.entra.secretName // "<ENTRA_SECRET_NAME>"' "$CONFIG")
+TO_PLAYBOOK_BASE_URL=$(yq '.playbooks.baseUrl // "<PLAYBOOK_BASE_URL>"' "$CONFIG")
+TO_DATA_CLASSIFICATION=$(yq '.data.classification // ""' "$CONFIG")
+if [[ "$TO_DATA_CLASSIFICATION" != "C2" && "$TO_DATA_CLASSIFICATION" != "C3" ]]; then
+  echo "ERROR: data.classification in $CONFIG must be C2 or C3, not '${TO_DATA_CLASSIFICATION}'."
+  echo "       It tags the volumes under the search index, vector index and queue."
+  exit 1
+fi
 TO_EKS_CLUSTER_NAME=$(yq '.aws.eks.clusterName' "$CONFIG")
 TO_NAMING_PREFIX=$(yq '.aws.eks.namingPrefix // "<NAMING_PREFIX>"' "$CONFIG")
 TO_VPC_ID=$(yq '.aws.vpc.id' "$CONFIG")
@@ -269,13 +304,63 @@ do_sed() {
   fi
 }
 
+# Set every data:Classification= tag to the class the owner chose, whatever
+# the tag holds now. Normalised rather than diffed from a previous value: the
+# state file is git-ignored, so a clone of a deploy branch can carry a rendered
+# tag with no record of what it was, and a diff would have nothing to match.
+# Anchored on the whole tag, so the bare C2 in EC2NodeClass is never touched.
+set_classification_tags() {
+  local new="$1"
+  while IFS= read -r -d '' file; do
+    if grep -q 'data:Classification=' "$file"; then
+      do_sed "s|data:Classification=[A-Za-z0-9<>_-]*|data:Classification=${new}|g" "$file"
+    fi
+  done < <(find "$ENV_DIR" -name '*.yaml' \
+    -not -name 'instance-config.yaml' \
+    -not -name '.instance-applied.yaml' \
+    -print0)
+}
+
+# Point every playbook annotation at the installation's root, whatever it
+# holds now: the token on a fresh clone, a previous root, or the relative path
+# left by an empty one. The page number is kept and only the root rewritten.
+#
+# Normalised rather than diffed from the previous value, for the same reason as
+# the classification tag: the state file is git-ignored, so the old root is not
+# knowable. An empty old root is worse than unknowable — it would hand sed an
+# empty expression, which it rejects, aborting before the state is saved and
+# leaving the environment half written.
+#
+# An empty new root restores the token rather than writing a bare path, so the
+# unset state is visibly unset and can be set later.
+set_playbook_root() {
+  local new="${1:-}"
+  [[ -z "$new" ]] && new="<PLAYBOOK_BASE_URL>"
+  local esc
+  esc=$(printf '%s\n' "$new" | sed 's/[&|]/\\&/g')
+
+  while IFS= read -r -d '' file; do
+    if grep -qE '(runbook_url|playbook_url): "[^"]*/[0-9]+"' "$file"; then
+      do_sed "s|runbook_url: \"[^\"]*/\([0-9][0-9]*\)\"|runbook_url: \"${esc}/\1\"|g" "$file"
+      do_sed "s|playbook_url: \"[^\"]*/\([0-9][0-9]*\)\"|playbook_url: \"${esc}/\1\"|g" "$file"
+    fi
+  done < <(find "$ENV_DIR" -name '*.yaml' \
+    -not -name 'instance-config.yaml' \
+    -not -name '.instance-applied.yaml' \
+    -print0)
+}
+
 # Replace a string in all YAML files under the environment directory
 # (excluding instance-config.yaml and .instance-applied.yaml)
 replace_all() {
   local old="$1"
   local new="$2"
 
-  if [[ "$old" == "$new" ]]; then
+  # An empty search matches every line and reaches sed as an empty
+  # expression, which it rejects — aborting the run before the state is
+  # saved, so every retry fails the same way. A caller with nothing to
+  # search for has nothing to do.
+  if [[ -z "$old" || "$old" == "$new" ]]; then
     return 0
   fi
 
@@ -330,6 +415,26 @@ replace_all_tfvars() {
 # ------------------------------------------------------------------
 echo "Configuring $ENV from $CONFIG ..."
 
+# Staff SSO is all five values or none, checked before the first replacement.
+# An exit part way through leaves the manifests changed and the state unsaved,
+# after which the next run searches for values the files no longer hold.
+ENTRA_SET=""
+for v in "$TO_ENTRA_TENANT_ID" "$TO_ENTRA_SSO_CLIENT_ID" "$TO_ENTRA_READER_CLIENT_ID" \
+         "$TO_AZURE_KEY_VAULT_URL" "$TO_ENTRA_SECRET_NAME"; do
+  [[ -n "$v" && "$v" != "<"*">" ]] && ENTRA_SET="yes"
+done
+if [[ -n "$ENTRA_SET" ]]; then
+  for v in tenantId:"$TO_ENTRA_TENANT_ID" ssoClientId:"$TO_ENTRA_SSO_CLIENT_ID" \
+           readerClientId:"$TO_ENTRA_READER_CLIENT_ID" vaultUrl:"$TO_AZURE_KEY_VAULT_URL" \
+           secretName:"$TO_ENTRA_SECRET_NAME"; do
+    if [[ -z "${v#*:}" || "${v#*:}" == "<"*">" ]]; then
+      echo "ERROR: entra.${v%%:*} in $CONFIG is empty while the other Entra values are set."
+      echo "       Set all five, or none of them to leave staff SSO unconfigured."
+      exit 1
+    fi
+  done
+fi
+
 # 0. Literal placeholders. A file carried over from main arrives templated, but every
 # derived "from" below is already the real value, so only a literal pass matches it.
 echo "  Placeholder tokens ..."
@@ -376,6 +481,61 @@ replace_all "$FROM_TG_HTTPS_ARN" "$TO_TG_HTTPS_ARN"
 echo "  KMS key ARN ..."
 replace_all "<KMS_KEY_ARN>" "$TO_KMS_KEY_ARN"
 replace_all "$FROM_KMS_KEY_ARN" "$TO_KMS_KEY_ARN"
+
+# 3a1. Playbook root.
+echo "  Playbook base URL ..."
+set_playbook_root "$TO_PLAYBOOK_BASE_URL"
+
+# 3a. Data classification.
+echo "  Data classification ..."
+set_classification_tags "$TO_DATA_CLASSIFICATION"
+
+# 3a2. Staff SSO identifiers.
+if [[ -z "$ENTRA_SET" ]]; then
+  # Staff SSO is optional, and turning it back off has to undo the rendering:
+  # leaving the identifiers in the manifests while the state records none of
+  # them leaves nothing for a later run to find and replace.
+  echo "  Entra staff SSO ... not configured, returning the placeholders"
+  # The secret name goes back first. It is the only one of the five that is
+  # free text, so it is the only one that could appear inside a token written
+  # by the others — a name of ENTRA would otherwise be found again inside the
+  # placeholders just written and corrupt them. The rest are identifiers and a
+  # URL, neither of which can be a substring of an upper-case token.
+  replace_all "${FROM_ENTRA_SECRET_NAME}" "<ENTRA_SECRET_NAME>"
+  replace_all "${FROM_ENTRA_SSO_CLIENT_ID}" "<ENTRA_SSO_CLIENT_ID>"
+  replace_all "${FROM_ENTRA_READER_CLIENT_ID}" "<ENTRA_READER_CLIENT_ID>"
+  replace_all "${FROM_ENTRA_TENANT_ID}" "<ENTRA_TENANT_ID>"
+  replace_all "${FROM_AZURE_KEY_VAULT_URL}" "<AZURE_KEY_VAULT_URL>"
+else
+echo "  Entra staff SSO ..."
+
+# Through sentinels, as the cluster name and naming prefix are. These are two
+# identifiers of the same shape, and one installation's new value can be
+# another's old one: writing them in sequence lets the second pass rewrite
+# what the first just wrote, and both fields end up holding the reader. Every
+# value goes to a sentinel first and is resolved after, so no pass can see
+# what another wrote.
+SSO_CLIENT_SENTINEL="__ENTRA_SSO_CLIENT_ID_SENTINEL__"
+READER_CLIENT_SENTINEL="__ENTRA_READER_CLIENT_ID_SENTINEL__"
+TENANT_SENTINEL="__ENTRA_TENANT_ID_SENTINEL__"
+
+replace_all "<ENTRA_SSO_CLIENT_ID>" "$SSO_CLIENT_SENTINEL"
+replace_all "${FROM_ENTRA_SSO_CLIENT_ID}" "$SSO_CLIENT_SENTINEL"
+replace_all "<ENTRA_READER_CLIENT_ID>" "$READER_CLIENT_SENTINEL"
+replace_all "${FROM_ENTRA_READER_CLIENT_ID}" "$READER_CLIENT_SENTINEL"
+replace_all "<ENTRA_TENANT_ID>" "$TENANT_SENTINEL"
+replace_all "${FROM_ENTRA_TENANT_ID}" "$TENANT_SENTINEL"
+
+replace_all "$SSO_CLIENT_SENTINEL" "${TO_ENTRA_SSO_CLIENT_ID}"
+replace_all "$READER_CLIENT_SENTINEL" "${TO_ENTRA_READER_CLIENT_ID}"
+replace_all "$TENANT_SENTINEL" "${TO_ENTRA_TENANT_ID}"
+
+# These two cannot be mistaken for each other or for an identifier.
+replace_all "<AZURE_KEY_VAULT_URL>" "${TO_AZURE_KEY_VAULT_URL}"
+replace_all "${FROM_AZURE_KEY_VAULT_URL}" "${TO_AZURE_KEY_VAULT_URL}"
+replace_all "<ENTRA_SECRET_NAME>" "${TO_ENTRA_SECRET_NAME}"
+replace_all "${FROM_ENTRA_SECRET_NAME}" "${TO_ENTRA_SECRET_NAME}"
+fi
 
 # 3b. Bedrock inference profile ID (before account ID and region, since ARN contains both)
 echo "  Bedrock Cohere Embed v4 profile ID ..."

@@ -7,8 +7,9 @@ resource "aws_s3_bucket" "observability" {
   force_destroy = var.s3_force_destroy
 
   tags = merge(module.naming.tags, {
-    Name    = "s3-${module.naming.id}-observability-${random_string.s3_suffix.result}"
-    Purpose = "observability"
+    Name                  = "s3-${module.naming.id}-observability-${random_string.s3_suffix.result}"
+    Purpose               = "observability"
+    "data:Classification" = var.data_classification
   })
 }
 
@@ -76,11 +77,9 @@ data "aws_iam_policy_document" "observability_vpc_only" {
   }
 }
 
-resource "aws_s3_bucket_policy" "observability_vpc_only" {
-  count = var.enable_s3_vpc_only_policy && local.infrastructure.s3_gateway_endpoint_id != null ? 1 : 0
-
+resource "aws_s3_bucket_policy" "observability" {
   bucket = aws_s3_bucket.observability.id
-  policy = data.aws_iam_policy_document.observability_vpc_only[0].json
+  policy = data.aws_iam_policy_document.observability_transport.json
 
   depends_on = [aws_s3_bucket_public_access_block.observability]
 }
@@ -156,4 +155,62 @@ resource "aws_secretsmanager_secret" "s3_observability_bucket" {
 resource "aws_secretsmanager_secret_version" "s3_observability_bucket" {
   secret_id     = aws_secretsmanager_secret.s3_observability_bucket.id
   secret_string = aws_s3_bucket.observability.id
+}
+
+# TLS is required of every caller, whatever else the bucket allows. Kept out of
+# the VPC-only document because that one is optional and this is not.
+data "aws_iam_policy_document" "observability_transport" {
+  statement {
+    sid     = "DenyInsecureConnections"
+    effect  = "Deny"
+    actions = ["s3:*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    resources = [
+      aws_s3_bucket.observability.arn,
+      "${aws_s3_bucket.observability.arn}/*",
+    ]
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
+  statement {
+    # A connection can be TLS and still be TLS 1.0. CA 10.3 names 1.2.
+    sid     = "DenyOutdatedTLS"
+    effect  = "Deny"
+    actions = ["s3:*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    resources = [
+      aws_s3_bucket.observability.arn,
+      "${aws_s3_bucket.observability.arn}/*",
+    ]
+
+    condition {
+      test     = "NumericLessThan"
+      variable = "s3:TlsVersion"
+      values   = ["1.2"]
+    }
+  }
+
+  # The VPC-only statements join when they are enabled; the transport denies
+  # above stand either way.
+  source_policy_documents = var.enable_s3_vpc_only_policy && local.infrastructure.s3_gateway_endpoint_id != null ? [data.aws_iam_policy_document.observability_vpc_only[0].json] : []
+}
+
+moved {
+  from = aws_s3_bucket_policy.observability_vpc_only[0]
+  to   = aws_s3_bucket_policy.observability
 }

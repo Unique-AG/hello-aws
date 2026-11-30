@@ -100,6 +100,25 @@ grafana:
   # fsGroup 472 on a gp3 volume already sets ownership; this only pulled busybox.
   initChownData:
     enabled: false
+  # The token the azuread client authenticates with. Azure's webhook projects
+  # this on AKS; EKS has no such webhook, so it is declared here. The audience
+  # is what the federated credential on the app registration trusts.
+  env:
+    AZURE_FEDERATED_TOKEN_FILE: /var/run/secrets/azure/tokens/azure-identity-token
+    AZURE_CLIENT_ID: 78d3c3cc-d560-4df5-a67b-943cb1a7a5b4
+    AZURE_TENANT_ID: 99330c76-81d2-460e-861e-35af8e2a4266
+  extraVolumes:
+    - name: azure-identity-token
+      projected:
+        sources:
+          - serviceAccountToken:
+              path: azure-identity-token
+              audience: api://AzureADTokenExchange
+              expirationSeconds: 3600
+  extraVolumeMounts:
+    - name: azure-identity-token
+      mountPath: /var/run/secrets/azure/tokens
+      readOnly: true
   # Runs only under `helm test`, which Argo CD never invokes.
   testFramework:
     enabled: false
@@ -119,6 +138,43 @@ grafana:
     # Every viewer signs in: the data sources query with the pod's role, not the viewer's.
     auth.anonymous:
       enabled: false
+    # Staff sign-in against Entra, and what they sign in with: this is the
+    # reason the image is pinned ahead of the chart's.
+    #
+    # Known limitation, upstream and open: the sign-in itself sends the client
+    # assertion, but the refresh path does not, so a session ends after about
+    # an hour and the browser is sent back to Entra. With staff SSO that is
+    # usually a silent redirect rather than a prompt. No release fixes it yet,
+    # so there is no version to move to.
+    #
+    # No client secret. workload_identity makes Grafana present a federated
+    # token from its own service account as the client assertion, which the
+    # app registration trusts through the cluster's OIDC issuer.
+    auth.azuread:
+      enabled: true
+      name: Entra
+      client_authentication: workload_identity
+      client_id: 78d3c3cc-d560-4df5-a67b-943cb1a7a5b4
+      federated_credential_audience: api://AzureADTokenExchange
+      # Stated rather than left to the default. Grafana's default path is
+      # fixed, and Azure's own guidance is to trust the environment variable;
+      # naming it here keeps the two from drifting apart.
+      workload_identity_token_file: /var/run/secrets/azure/tokens/azure-identity-token
+      auth_url: https://login.microsoftonline.com/99330c76-81d2-460e-861e-35af8e2a4266/oauth2/v2.0/authorize
+      token_url: https://login.microsoftonline.com/99330c76-81d2-460e-861e-35af8e2a4266/oauth2/v2.0/token
+      scopes: openid email profile
+      # The azuread connector may not read this the way the generic OAuth one
+      # does, and the app roles are named for the fleet rather than for
+      # Grafana, so it is written but not relied on.
+      role_attribute_path: contains(roles[*], 'infrastructure_support') && 'Admin' || contains(roles[*], 'application_support') && 'Viewer' || ''
+      # Deliberately not strict. Strict denies the sign-in outright when no
+      # role maps, which would lock everyone out if the claim does not carry
+      # what this expects; unmapped users land on the default instead, which
+      # is Viewer. Until the mapping is confirmed against a real token,
+      # somebody may sign in with less access than they should have, which is
+      # the right way round to be wrong.
+      role_attribute_strict: false
+      allow_assign_grafana_admin: false
   sidecar:
     image:
       registry: 217381566492.dkr.ecr.us-east-1.amazonaws.com
@@ -257,6 +313,52 @@ defaultRules:
   create: true
   additionalRuleLabels:
     team: infra
+  # PLAYBOOK_BASE_URL is this installation's playbook root. The page numbers
+  # after it are the ones Unique publishes, so an installation with its own
+  # playbooks sets it only once they are mirrored. Left unset the annotations
+  # keep this token rather than a half-formed URL, so an unset installation
+  # reads as unset, and the group can simply be deleted if it is not wanted.
+  #
+  # The chart's own runbook_url points upstream, which does not count as a
+  # link to a playbook. It cannot be overridden from here — setting it would
+  # emit the key twice in one mapping, which a parser resolves to the chart's
+  # value and promtool rejects outright — so the playbook goes in beside it
+  # under the agreed second key.
+  #
+  # The scrape-target page takes the groups that mean the monitoring stack has
+  # stopped seeing something: its own Alerts row names TargetDown, and a
+  # Prometheus, operator, kube-state-metrics or config-reloader failure ends
+  # the same way, with a component's metrics absent. The annotation is per
+  # group rather than per rule, so each group was checked for a rule the page
+  # would not answer: general holds only TargetDown and Watchdog, and the node
+  # network alert is in its own group, which goes to node health with the rest.
+  additionalRuleGroupAnnotations:
+    alertmanager:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2948038677"
+    general:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+    prometheus:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+    prometheusOperator:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+    kubeStateMetrics:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+    configReloaders:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+    kubernetesApps:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    kubernetesResources:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    kubernetesStorage:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    kubernetesSystem:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    kubelet:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    nodeExporterAlerting:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    network:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
   disabled:
     InfoInhibitor: true
     KubeCPUOvercommit: true
@@ -293,7 +395,8 @@ defaultRules:
     kubeApiserverSlos: false
     kubeControllerManager: false
     kubeProxy: false
-    kubernetesSystem: false
+    # KubeNodeNotReady and the kubelet and API-server alerts live here.
+    kubernetesSystem: true
     kubeSchedulerAlerting: false
     windows: false
 
@@ -309,6 +412,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
               summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} restarting frequently"
               description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} has restarted {{ $value }} times in the last hour."
           - alert: KubeContainerOOMKilled
@@ -318,6 +422,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
               summary: "Container {{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} was OOM killed"
               description: "Container {{ $labels.container }} was terminated due to OOM in pod {{ $labels.pod }}."
       - name: resource-alerts
@@ -333,6 +438,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
               summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} CPU usage > 80%"
               description: "Pod {{ $labels.pod }} is using more than 80% of its CPU request for 15 minutes."
           - alert: PodNearMemoryLimit
@@ -346,6 +452,7 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
               summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} memory usage > 90% of limit"
               description: "Pod {{ $labels.pod }} is using more than 90% of its memory limit for 15 minutes."
           - alert: PVCHighUsage
@@ -359,8 +466,52 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
               summary: "PVC {{ $labels.persistentvolumeclaim }} in {{ $labels.namespace }} is > 80% full"
               description: "PVC {{ $labels.persistentvolumeclaim }} has less than 20% space remaining."
+      - name: user-path-availability
+        rules:
+          # R4 (Critical). KubeDeploymentReplicasMismatch already warns on any
+          # shortfall; this is the narrower case of nothing serving at all.
+          - alert: WorkloadNoReadyReplica
+            expr: |
+              kube_deployment_status_replicas_ready{namespace="unique"} == 0
+              and on (namespace, deployment)
+              kube_deployment_spec_replicas{namespace="unique"} > 0
+            for: 5m
+            labels:
+              severity: critical
+              team: infra
+            annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+              summary: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has no ready replica"
+              description: "Deployment {{ $labels.deployment }} wants replicas and none are ready; nothing is serving this service."
+      - name: argocd-alerts
+        rules:
+          # R7. Needs controller.metrics in the argo-cd values, which the chart
+          # ships off; without it these series do not exist.
+          - alert: ArgoCDAppOutOfSync
+            # Aggregated to the application: both statuses are labels, so a
+            # change in the other one would start the 15 minutes again.
+            expr: max by (name, namespace) (argocd_app_info{sync_status!="Synced"}) == 1
+            for: 15m
+            labels:
+              severity: warning
+              team: infra
+            annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947514451"
+              summary: "Argo CD application {{ $labels.name }} is out of sync"
+              description: "Application {{ $labels.name }} has been out of sync for 15 minutes; the cluster no longer matches the repository."
+          - alert: ArgoCDAppDegraded
+            expr: max by (name, namespace) (argocd_app_info{health_status!="Healthy"}) == 1
+            for: 15m
+            labels:
+              severity: warning
+              team: infra
+            annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947514451"
+              summary: "Argo CD application {{ $labels.name }} is not healthy"
+              description: "Application {{ $labels.name }} has not been healthy for 15 minutes."
       - name: rabbitmq-alerts
         rules:
           - alert: IngestionBackpressureBuildingUp
@@ -370,20 +521,51 @@ additionalPrometheusRulesMap:
               severity: warning
               team: infra
             annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947481747"
               summary: "RabbitMQ queue {{ $labels.queue }} has {{ $value }} ready messages"
               description: "Queue {{ $labels.queue }} has more than 20 ready messages for 10 minutes, indicating backpressure."
-      - name: kong-alerts
-        rules:
-          - alert: KongHighErrorRate
+          # R8. Depth held for 15 minutes, not a single message: ingestion
+          # drains its own dead-letter queue, so a standing depth means the
+          # consumer is down. The two queues the product already alerts on are
+          # excluded so they are not reported twice.
+          - alert: DeadLetterQueueNotEmpty
             expr: |
-              sum(rate(kong_http_requests_total{code=~"5.."}[5m])) by (service)
-              /
-              sum(rate(kong_http_requests_total[5m])) by (service)
-              > 0.05
-            for: 5m
+              rabbitmq_detailed_queue_messages_ready{queue=~"unique\\..+\\.(dl_queue|dlq|dead-letter)"} > 0
+              unless on (queue)
+              rabbitmq_detailed_queue_messages_ready{queue=~"unique\\.node\\.ingestion\\.project_chat_sync\\.dl_queue|unique\\.activity-records\\.ingest\\.dlq"}
+            for: 15m
             labels:
               severity: warning
               team: infra
             annotations:
-              summary: "Kong service {{ $labels.service }} has > 5% error rate"
-              description: "Service {{ $labels.service }} is returning more than 5% 5xx responses."
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947481747"
+              summary: "Dead-letter queue {{ $labels.queue }} is holding {{ $value }} messages"
+              description: "Queue {{ $labels.queue }} has held messages for 15 minutes; its consumer is not draining them."
+      - name: kong-alerts
+        rules:
+          # R1's gateway half, against the same objective and the same two
+          # windows as the load balancer alarm: 99.95% a month (OM 4.2) leaves
+          # 0.05% of requests, and 14.4 x 0.0005 = 0.0072 spends 2% of the
+          # month's budget in an hour. Both windows must agree, or a quiet
+          # service alarms on a single 5xx.
+          - alert: KongErrorBudgetBurning
+            expr: |
+              (
+                sum(rate(kong_http_requests_total{code=~"5.."}[1h])) by (service)
+                / sum(rate(kong_http_requests_total[1h])) by (service)
+                > 0.0072
+              )
+              and
+              (
+                sum(rate(kong_http_requests_total{code=~"5.."}[5m])) by (service)
+                / sum(rate(kong_http_requests_total[5m])) by (service)
+                > 0.0072
+              )
+            for: 2m
+            labels:
+              severity: critical
+              team: infra
+            annotations:
+              runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2914942977"
+              summary: "Kong service {{ $labels.service }} is spending its error budget 14.4x too fast"
+              description: "Service {{ $labels.service }} is returning 5xx above 0.72% of requests over both an hour and five minutes. Left alone it spends 2% of the month's budget in an hour."

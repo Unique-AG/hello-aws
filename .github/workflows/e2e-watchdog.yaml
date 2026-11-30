@@ -12,6 +12,12 @@ permissions:
 concurrency:
   group: e2e-aws-suite
   cancel-in-progress: false
+  # Both members of the group queue, or neither does: a run arriving under the
+  # default single rule evicts whatever is pending, including a deploy's smoke
+  # waiting its turn. A queued watchdog is not a stale one — it runs later and
+  # tests the state at that time — so the cost is a short run of redundant
+  # checks after a long suite, about ten at two minutes each.
+  queue: max
 
 on:
   workflow_dispatch:

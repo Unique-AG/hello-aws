@@ -85,3 +85,54 @@ keda:
 replicaCount: 2
 autoscaling:
   minReplicas: 2
+
+prometheus:
+  defaultAlerts:
+    # Five of this group's six rules read Argo CD application conditions that
+    # are not exposed as metrics here, so they have no series. The sixth,
+    # ArgoCDApplicationDegraded, warns on Degraded after 5 minutes; the
+    # cluster-wide rule warns on any unhealthy state after the 15 minutes the
+    # baseline asks for, and covers every application rather than these alone.
+    argocd:
+      enabled: false
+    kubernetesApplication:
+      # Each release renders its own copy of these, and kube-prometheus-stack
+      # already ships every one of them cluster-wide over namespace=~".*" with
+      # the same duration and severity. Thirteen releases made that ~195
+      # duplicate rules. The ones the chart fires faster or harder than the
+      # cluster-wide rule are left on: KubePodCrashLooping (5m against 15m),
+      # KubeJobFailed (immediately against 15m) and KubePodFrequentRestarts
+      # (critical at 5m, which has no cluster-wide equivalent).
+      disabled:
+        KubeContainerWaiting: true
+        KubeDaemonSetMisScheduled: true
+        KubeDaemonSetNotScheduled: true
+        KubeDaemonSetRolloutStuck: true
+        KubeDeploymentGenerationMismatch: true
+        KubeDeploymentReplicasMismatch: true
+        KubeDeploymentRolloutStuck: true
+        KubeHpaMaxedOut: true
+        KubeHpaReplicasMismatch: true
+        KubeJobNotCompleted: true
+        KubePdbNotEnoughHealthyPods: true
+        KubePodNotReady: true
+        KubeStatefulSetGenerationMismatch: true
+        KubeStatefulSetReplicasMismatch: true
+        KubeStatefulSetUpdateNotRolledOut: true
+        # One rule per condition, cluster-wide. These three were kept when the
+        # other fifteen went, because the chart fires them sooner or harder
+        # than the cluster-wide rule. The decision is that one rule per
+        # condition matters more than the earlier warning, and that a severity
+        # or duration worth having belongs in the cluster-wide rule.
+        KubeJobFailed: true
+        KubePodCrashLooping: true
+        KubePodFrequentRestarts: true
+    kubernetesResources:
+      # Covered by this repo's own cluster-wide rules: KubeContainerOOMKilled,
+      # PodHighCPUUsage, PodNearMemoryLimit and PVCHighUsage. The three left on
+      # have no cluster-wide counterpart.
+      disabled:
+        KubernetesContainerOOMKilled: true
+        KubernetesPodHighCPUUsage: true
+        KubernetesPodNearMemoryLimit: true
+        KubernetesPersistentVolumeHighUsage: true

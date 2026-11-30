@@ -62,3 +62,13 @@ zitadel:
   projectId: "397413297122445183"
   clientId: "397413297877485439"
   orgId: "397413296350693247"
+data:
+  classification: C2
+playbooks:
+  baseUrl: https://unique-ch.atlassian.net/wiki/spaces/AWS/pages
+entra:
+  tenantId: 99330c76-81d2-460e-861e-35af8e2a4266
+  ssoClientId: 78d3c3cc-d560-4df5-a67b-943cb1a7a5b4
+  readerClientId: 5ad41bb8-d5f9-4c58-bd43-97b242d67608
+  vaultUrl: https://kv-uq-identity-001.vault.azure.net/
+  secretName: zitadel-entra-hello-aws
