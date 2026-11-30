@@ -164,10 +164,6 @@ FROM_ECR_PRIMARY_PREFIX=$(yq '.aws.ecr.primary.prefix' "$FROM")
 FROM_ECR_THIRDPARTY_ACCOUNT=$(yq '.aws.ecr.thirdParty.accountId' "$FROM")
 FROM_ECR_THIRDPARTY_PREFIX=$(yq '.aws.ecr.thirdParty.prefix' "$FROM")
 FROM_KMS_KEY_ARN=$(yq '.aws.kms.keyArn' "$FROM")
-# Falls back to C2, not to the token: an installation predating this key has
-# the old default already rendered into the overlay, and that literal is what
-# the first run after the advance has to migrate.
-FROM_DATA_CLASSIFICATION=$(yq '.data.classification // "C2"' "$FROM")
 FROM_EKS_CLUSTER_NAME=$(yq '.aws.eks.clusterName' "$FROM")
 FROM_NAMING_PREFIX=$(yq '.aws.eks.namingPrefix // "<NAMING_PREFIX>"' "$FROM")
 FROM_VPC_ID=$(yq '.aws.vpc.id' "$FROM")
@@ -283,6 +279,23 @@ do_sed() {
   fi
 }
 
+# Set every data:Classification= tag to the class the owner chose, whatever
+# the tag holds now. Normalised rather than diffed from a previous value: the
+# state file is git-ignored, so a clone of a deploy branch can carry a rendered
+# tag with no record of what it was, and a diff would have nothing to match.
+# Anchored on the whole tag, so the bare C2 in EC2NodeClass is never touched.
+set_classification_tags() {
+  local new="$1"
+  while IFS= read -r -d '' file; do
+    if grep -q 'data:Classification=' "$file"; then
+      do_sed "s|data:Classification=[A-Za-z0-9<>_-]*|data:Classification=${new}|g" "$file"
+    fi
+  done < <(find "$ENV_DIR" -name '*.yaml' \
+    -not -name 'instance-config.yaml' \
+    -not -name '.instance-applied.yaml' \
+    -print0)
+}
+
 # Replace a string in all YAML files under the environment directory
 # (excluding instance-config.yaml and .instance-applied.yaml)
 replace_all() {
@@ -391,12 +404,9 @@ echo "  KMS key ARN ..."
 replace_all "<KMS_KEY_ARN>" "$TO_KMS_KEY_ARN"
 replace_all "$FROM_KMS_KEY_ARN" "$TO_KMS_KEY_ARN"
 
-# 3a. Data classification. Always through the whole tag, never the bare value:
-# C2 is two characters and appears in EC2NodeClass and in prose across seven
-# overlay files, so a bare replacement would write EC3NodeClass.
+# 3a. Data classification.
 echo "  Data classification ..."
-replace_all "data:Classification=<DATA_CLASSIFICATION>" "data:Classification=${TO_DATA_CLASSIFICATION}"
-replace_all "data:Classification=${FROM_DATA_CLASSIFICATION}" "data:Classification=${TO_DATA_CLASSIFICATION}"
+set_classification_tags "$TO_DATA_CLASSIFICATION"
 
 # 3b. Bedrock inference profile ID (before account ID and region, since ARN contains both)
 echo "  Bedrock Cohere Embed v4 profile ID ..."
