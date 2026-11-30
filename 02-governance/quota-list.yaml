@@ -10,6 +10,7 @@ quotas:
     name: Interface VPC endpoints per VPC
     layers: [03-infrastructure, 04-data-and-ai]
     values: { small: 60, medium: 75, large: 100 }
+    usage_metric: { service: "EC2", resource: "InterfaceVPCEndpointsPerVPC", class: "None" }
 
   - key: vpc_nat_gateways_per_az
     service_code: vpc
@@ -33,6 +34,7 @@ quotas:
     # AWS caps rules-per-group x groups-per-interface at 1,000; quotas.tf refuses
     # a combination above it, so these two rows move together.
     values: { small: 60, medium: 90, large: 100 }
+    usage_metric: { service: "EC2", resource: "RulesPerSecurityGroup", class: "None" }
 
   - key: ec2_elastic_ips
     service_code: ec2
@@ -47,6 +49,7 @@ quotas:
     name: Running On-Demand Standard instances (vCPUs)
     layers: [05-compute]
     values: { small: 256, medium: 512, large: 1024 }
+    usage_metric: { service: "EC2", resource: "vCPU", class: "Standard/OnDemand" }
 
   - key: eks_clusters
     service_code: eks
@@ -75,6 +78,7 @@ quotas:
     name: Application Load Balancers per Region
     layers: [03-infrastructure]
     values: { small: 50, medium: 50, large: 75 }
+    usage_metric: { service: "Elastic Load Balancing", resource: "ApplicationLoadBalancersPerRegion", class: "None" }
 
   - key: elb_network_load_balancers
     service_code: elasticloadbalancing
@@ -82,6 +86,7 @@ quotas:
     name: Network Load Balancers per Region
     layers: [03-infrastructure]
     values: { small: 50, medium: 50, large: 75 }
+    usage_metric: { service: "Elastic Load Balancing", resource: "NetworkLoadBalancersPerRegion", class: "None" }
 
   - key: elb_targets_per_target_group
     service_code: elasticloadbalancing
@@ -89,6 +94,7 @@ quotas:
     name: Targets per Target Group per Region
     layers: [03-infrastructure]
     values: { small: 1000, medium: 1500, large: 3000 }
+    usage_metric: { service: "Elastic Load Balancing", resource: "TargetsPerTargetGroupPerRegion", class: "None" }
 
   - key: rds_db_clusters
     service_code: rds
@@ -96,6 +102,7 @@ quotas:
     name: DB clusters
     layers: [04-data-and-ai]
     values: { small: 40, medium: 40, large: 60 }
+    usage_metric: { service: "RDS", resource: "DBClusters", class: "None" }
 
   - key: rds_db_instances
     service_code: rds
@@ -103,6 +110,7 @@ quotas:
     name: DB instances
     layers: [04-data-and-ai]
     values: { small: 40, medium: 40, large: 60 }
+    usage_metric: { service: "RDS", resource: "DBInstances", class: "None" }
 
   - key: elasticache_nodes
     service_code: elasticache
@@ -110,6 +118,7 @@ quotas:
     name: Nodes per Region
     layers: [04-data-and-ai]
     values: { small: 300, medium: 300, large: 450 }
+    usage_metric: { service: "ElastiCache", resource: "NodesPerRegion", class: "None" }
 
   - key: kms_customer_master_keys
     service_code: kms
@@ -117,6 +126,7 @@ quotas:
     name: Customer Master Keys (CMKs)
     layers: [02-governance, 03-infrastructure, 04-data-and-ai, 05-compute]
     values: { small: 100000, medium: 100000, large: 100000 }
+    usage_metric: { service: "KMS", resource: "KeysPerAccount", class: "None" }
 
   - key: kms_grants_per_cmk
     service_code: kms
