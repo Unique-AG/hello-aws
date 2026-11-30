@@ -85,6 +85,8 @@ jobs:
           READY_CONSECUTIVE: "3"
           READY_REQUEST_TIMEOUT: "15"
         run: |
+          # errexit is on by default in Actions; keep it, and handle curl's
+          # non-zero exits explicitly below.
           set -uo pipefail
 
           # config.ts treats a whitespace-only override as unset but passes a
@@ -124,8 +126,10 @@ jobs:
               [ "$left" -lt 1 ] && left=1
               t=$(( left < READY_REQUEST_TIMEOUT ? left : READY_REQUEST_TIMEOUT ))
 
-              code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time "$t" "$url" 2>/dev/null)
-              rc=$?
+              # GitHub runs this step under errexit, which set -uo does not
+              # clear: a bare assignment would exit here instead of retrying.
+              rc=0
+              code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time "$t" "$url" 2>/dev/null) || rc=$?
 
               # A 2xx with a non-zero exit is a truncated transfer, not a pass.
               if [ "$rc" -ne 0 ]; then
