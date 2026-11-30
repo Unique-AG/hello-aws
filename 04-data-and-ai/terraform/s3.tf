@@ -87,11 +87,9 @@ data "aws_iam_policy_document" "application_data_vpc_only" {
   }
 }
 
-resource "aws_s3_bucket_policy" "application_data_vpc_only" {
-  count = var.enable_s3_vpc_only_policy && local.infrastructure.s3_gateway_endpoint_id != null ? 1 : 0
-
+resource "aws_s3_bucket_policy" "application_data" {
   bucket = aws_s3_bucket.application_data.id
-  policy = data.aws_iam_policy_document.application_data_vpc_only[0].json
+  policy = data.aws_iam_policy_document.application_data_transport.json
 
   depends_on = [aws_s3_bucket_public_access_block.application_data]
 }
@@ -218,11 +216,9 @@ data "aws_iam_policy_document" "ai_data_vpc_only" {
   }
 }
 
-resource "aws_s3_bucket_policy" "ai_data_vpc_only" {
-  count = var.enable_s3_vpc_only_policy && local.infrastructure.s3_gateway_endpoint_id != null ? 1 : 0
-
+resource "aws_s3_bucket_policy" "ai_data" {
   bucket = aws_s3_bucket.ai_data.id
-  policy = data.aws_iam_policy_document.ai_data_vpc_only[0].json
+  policy = data.aws_iam_policy_document.ai_data_transport.json
 
   depends_on = [aws_s3_bucket_public_access_block.ai_data]
 }
@@ -265,4 +261,120 @@ resource "aws_s3_bucket_lifecycle_configuration" "ai_data" {
       days_after_initiation = 7
     }
   }
+}
+
+# TLS is required of every caller, whatever else the bucket allows. Kept out of
+# the VPC-only document because that one is optional and this is not.
+data "aws_iam_policy_document" "application_data_transport" {
+  statement {
+    sid     = "DenyInsecureConnections"
+    effect  = "Deny"
+    actions = ["s3:*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    resources = [
+      aws_s3_bucket.application_data.arn,
+      "${aws_s3_bucket.application_data.arn}/*",
+    ]
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
+  statement {
+    # A connection can be TLS and still be TLS 1.0. CA 10.3 names 1.2.
+    sid     = "DenyOutdatedTLS"
+    effect  = "Deny"
+    actions = ["s3:*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    resources = [
+      aws_s3_bucket.application_data.arn,
+      "${aws_s3_bucket.application_data.arn}/*",
+    ]
+
+    condition {
+      test     = "NumericLessThan"
+      variable = "s3:TlsVersion"
+      values   = ["1.2"]
+    }
+  }
+
+  # The VPC-only statements join when they are enabled; the transport denies
+  # above stand either way.
+  source_policy_documents = var.enable_s3_vpc_only_policy && local.infrastructure.s3_gateway_endpoint_id != null ? [data.aws_iam_policy_document.application_data_vpc_only[0].json] : []
+}
+
+moved {
+  from = aws_s3_bucket_policy.application_data_vpc_only[0]
+  to   = aws_s3_bucket_policy.application_data
+}
+
+# TLS is required of every caller, whatever else the bucket allows. Kept out of
+# the VPC-only document because that one is optional and this is not.
+data "aws_iam_policy_document" "ai_data_transport" {
+  statement {
+    sid     = "DenyInsecureConnections"
+    effect  = "Deny"
+    actions = ["s3:*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    resources = [
+      aws_s3_bucket.ai_data.arn,
+      "${aws_s3_bucket.ai_data.arn}/*",
+    ]
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
+  statement {
+    # A connection can be TLS and still be TLS 1.0. CA 10.3 names 1.2.
+    sid     = "DenyOutdatedTLS"
+    effect  = "Deny"
+    actions = ["s3:*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    resources = [
+      aws_s3_bucket.ai_data.arn,
+      "${aws_s3_bucket.ai_data.arn}/*",
+    ]
+
+    condition {
+      test     = "NumericLessThan"
+      variable = "s3:TlsVersion"
+      values   = ["1.2"]
+    }
+  }
+
+  # The VPC-only statements join when they are enabled; the transport denies
+  # above stand either way.
+  source_policy_documents = var.enable_s3_vpc_only_policy && local.infrastructure.s3_gateway_endpoint_id != null ? [data.aws_iam_policy_document.ai_data_vpc_only[0].json] : []
+}
+
+moved {
+  from = aws_s3_bucket_policy.ai_data_vpc_only[0]
+  to   = aws_s3_bucket_policy.ai_data
 }

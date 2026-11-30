@@ -188,3 +188,39 @@ resource "aws_iam_role_policy" "podvm_import" {
   role   = aws_iam_role.podvm_import[0].id
   policy = data.aws_iam_policy_document.podvm_import[0].json
 }
+
+# The import bucket carries a raw machine image on its way to an AMI. It had no
+# policy, so nothing required TLS 1.2 to read or replace that image.
+resource "aws_s3_bucket_policy" "podvm_import" {
+  count = local.podvm_import_enabled
+
+  bucket = aws_s3_bucket.podvm_import[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "DenyInsecureConnections"
+        Effect    = "Deny"
+        Principal = { AWS = "*" }
+        Action    = "s3:*"
+        Resource = [
+          aws_s3_bucket.podvm_import[0].arn,
+          "${aws_s3_bucket.podvm_import[0].arn}/*"
+        ]
+        Condition = { Bool = { "aws:SecureTransport" = "false" } }
+      },
+      {
+        Sid       = "DenyOutdatedTLS"
+        Effect    = "Deny"
+        Principal = { AWS = "*" }
+        Action    = "s3:*"
+        Resource = [
+          aws_s3_bucket.podvm_import[0].arn,
+          "${aws_s3_bucket.podvm_import[0].arn}/*"
+        ]
+        Condition = { NumericLessThan = { "s3:TlsVersion" = "1.2" } }
+      }
+    ]
+  })
+}
