@@ -201,8 +201,11 @@ resource "aws_kms_key" "general" {
         }
       },
       {
-        # The alerts topic is encrypted with this key, so a rule publishing to
-        # it needs the key as well as the topic policy.
+        # The topic is encrypted, so a rule publishing to it needs the key.
+        # No condition: AWS does not support aws:SourceAccount, aws:SourceArn or
+        # aws:SourceOrgID here for EventBridge to an encrypted topic, and one
+        # would stop the delivery rather than narrow it. The topic policy
+        # carries the account restriction instead.
         Sid    = "Allow EventBridge rules to publish to the encrypted alerts topic"
         Effect = "Allow"
         Principal = {
@@ -213,11 +216,6 @@ resource "aws_kms_key" "general" {
           "kms:GenerateDataKey*"
         ]
         Resource = "*"
-        Condition = {
-          StringEquals = {
-            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
-          }
-        }
       },
       {
         Sid    = "Allow EFS"
