@@ -598,6 +598,16 @@ resource "aws_eks_node_group" "pool" {
     max_unavailable = each.value.max_unavailable
   }
 
+  lifecycle {
+    precondition {
+      condition = alltrue([
+        for t in each.value.instance_types :
+        data.aws_ec2_instance_type.governed[t].encryption_in_transit_supported
+      ])
+      error_message = "Node pool ${each.key} names an instance type that cannot encrypt traffic to another instance. See instance-encryption.tf: the capability is per type, so check the candidate with describe-instance-types rather than reading the generation."
+    }
+  }
+
   labels = each.value.labels
 
   dynamic "taint" {
