@@ -18,6 +18,9 @@ locals {
     if try(q.usage_metric, null) != null && try(q.usage_metric.per_key, false) == false
   }
 
+  # The one quota counted per resource rather than per account.
+  per_key_quota = one([for q in local.quota_list.quotas : q if try(q.usage_metric.per_key, false)])
+
   # Grants are counted per key, so this one needs an alarm each rather than a
   # single account-wide figure — and naming the key is most of the diagnosis
   # when a grant leak starts.
@@ -32,40 +35,35 @@ locals {
   )
 }
 
+# SERVICE_QUOTA() resolves nothing for a metric Service Quotas does not claim,
+# so the percentage has to be worked out at plan time instead of in the alarm.
+data "aws_servicequotas_service_quota" "per_key" {
+  service_code = local.per_key_quota.service_code
+  quota_code   = local.per_key_quota.quota_code
+}
+
 resource "aws_cloudwatch_metric_alarm" "kms_grants_per_key" {
   for_each = local.grant_counted_keys
 
   alarm_name          = "${module.naming.id}-quota-kms-grants-${each.key}"
   comparison_operator = "GreaterThanOrEqualToThreshold"
   evaluation_periods  = 1
-  threshold           = var.quota_usage_alarm_percent
+  metric_name         = "ResourceCount"
+  namespace           = "AWS/Usage"
+  period              = 300
+  statistic           = "Maximum"
+  threshold           = floor(data.aws_servicequotas_service_quota.per_key.value * var.quota_usage_alarm_percent / 100)
   treat_missing_data  = "notBreaching"
-  alarm_description   = "${local.playbook_quotas}Grants on the ${each.key} key are at or above ${var.quota_usage_alarm_percent}% of the quota. Grants accumulate: a service that creates one per volume or per request and never retires them reaches the limit and then cannot encrypt at all."
+  alarm_description   = "${local.playbook_quotas}Grants on the ${each.key} key have reached ${var.quota_usage_alarm_percent}% of the ${local.per_key_quota.name} quota. Grants accumulate: a service that creates one per volume or per request and never retires them reaches the limit and then cannot encrypt at all. The threshold is fixed at apply time, so a granted increase only moves it on the next run."
   alarm_actions       = [aws_sns_topic.alerts.arn]
   ok_actions          = [aws_sns_topic.alerts.arn]
 
-  metric_query {
-    id          = "pct"
-    expression  = "usage / SERVICE_QUOTA(usage) * 100"
-    label       = "grants on ${each.key} as a percentage of the quota"
-    return_data = true
-  }
-
-  metric_query {
-    id = "usage"
-    metric {
-      metric_name = "ResourceCount"
-      namespace   = "AWS/Usage"
-      period      = 300
-      stat        = "Maximum"
-      dimensions = {
-        Service    = "KMS"
-        Resource   = "GrantsPerKey"
-        Class      = "None"
-        Type       = "Resource"
-        ResourceId = each.value
-      }
-    }
+  dimensions = {
+    Service    = "KMS"
+    Resource   = "GrantsPerKey"
+    Class      = "None"
+    Type       = "Resource"
+    ResourceId = each.value
   }
 }
 
