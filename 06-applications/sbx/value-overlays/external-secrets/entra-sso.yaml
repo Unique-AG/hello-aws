@@ -14,8 +14,8 @@ resources:
       name: zitadel-entra-reader
       namespace: unique
       annotations:
-        azure.workload.identity/client-id: <ENTRA_READER_CLIENT_ID>
-        azure.workload.identity/tenant-id: <ENTRA_TENANT_ID>
+        azure.workload.identity/client-id: 5ad41bb8-d5f9-4c58-bd43-97b242d67608
+        azure.workload.identity/tenant-id: 99330c76-81d2-460e-861e-35af8e2a4266
 
   - apiVersion: external-secrets.io/v1beta1
     kind: ClusterSecretStore
@@ -25,7 +25,7 @@ resources:
       provider:
         azurekv:
           authType: WorkloadIdentity
-          vaultUrl: <AZURE_KEY_VAULT_URL>
+          vaultUrl: https://kv-uq-identity-001.vault.azure.net/
           # No tenantId here. The provider takes it from the service account's
           # annotation, and having both is an error rather than agreement.
           serviceAccountRef:
@@ -54,13 +54,13 @@ resources:
       data:
         - secretKey: clientId
           remoteRef:
-            key: <ENTRA_SECRET_NAME>
+            key: zitadel-entra-hello-aws
             property: clientId
         - secretKey: clientSecret
           remoteRef:
-            key: <ENTRA_SECRET_NAME>
+            key: zitadel-entra-hello-aws
             property: clientSecret
         - secretKey: tenantId
           remoteRef:
-            key: <ENTRA_SECRET_NAME>
+            key: zitadel-entra-hello-aws
             property: tenantId

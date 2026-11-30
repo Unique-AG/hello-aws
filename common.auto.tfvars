@@ -31,3 +31,6 @@ acr_registry_url = "uniquecr.azurecr.io"
 # The class this installation was set up with (AWS-DAT-03). The layers
 # declare it with no default, so it has to be stated here.
 data_classification = "C2"
+
+# Unique publishes these playbooks, so this installation points at them.
+playbook_base_url = "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages"

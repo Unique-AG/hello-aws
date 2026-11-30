@@ -31,9 +31,9 @@ server:
     - name: AZURE_FEDERATED_TOKEN_FILE
       value: /var/run/secrets/azure/tokens/azure-identity-token
     - name: AZURE_CLIENT_ID
-      value: <ENTRA_SSO_CLIENT_ID>
+      value: 78d3c3cc-d560-4df5-a67b-943cb1a7a5b4
     - name: AZURE_TENANT_ID
-      value: <ENTRA_TENANT_ID>
+      value: 99330c76-81d2-460e-861e-35af8e2a4266
   volumes:
     - name: azure-identity-token
       projected:
@@ -62,8 +62,8 @@ configs:
     # cluster's OIDC issuer.
     oidc.config: |
       name: Entra
-      issuer: https://login.microsoftonline.com/<ENTRA_TENANT_ID>/v2.0
-      clientID: <ENTRA_SSO_CLIENT_ID>
+      issuer: https://login.microsoftonline.com/99330c76-81d2-460e-861e-35af8e2a4266/v2.0
+      clientID: 78d3c3cc-d560-4df5-a67b-943cb1a7a5b4
       azure:
         useWorkloadIdentity: true
       requestedScopes:
