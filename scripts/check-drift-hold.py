@@ -102,12 +102,21 @@ def main() -> int:
         capture_output=True, text=True, check=True,
     ).stdout.split()
 
-    # One query per layer label. There are five layers, so this is bounded and
-    # complete; a single list call would cap at --limit and silently drop a
-    # drift issue past the cap, which releases the hold rather than holding it.
-    layers = sorted(
-        d.name for d in os.scandir(".") if d.is_dir() and LAYER.match(d.name + "/")
-    )
+    # One query per layer label: bounded and complete, where a single list call
+    # would cap at --limit and silently drop a drift issue past the cap, which
+    # releases the hold rather than holding it.
+    #
+    # From the base tree as well as the checkout. A pull request that deletes a
+    # layer still lists its paths in the diff, so the layer counts as changed —
+    # but it is gone from the checkout, so discovering it there would skip its
+    # drift issue and let the deletion through unheld. The base carries every
+    # layer that can hold drift; the checkout carries any the advance adds.
+    in_base = subprocess.run(
+        ["git", "ls-tree", "--name-only", f"origin/{base}"],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    in_tree = [d.name for d in os.scandir(".") if d.is_dir()]
+    layers = sorted({n for n in in_base + in_tree if LAYER.match(n + "/")})
     issues = []
     for layer in layers:
         out = subprocess.run(
