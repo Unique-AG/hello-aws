@@ -78,10 +78,6 @@ aws:
   hostedZoneID: "<AWS_HOSTED_ZONE_ID>"
   kms:
     keyArn: "<KMS_KEY_ARN>"
-data:
-  # C2 or C3, chosen when the installation is set up (AWS-DAT-03). C3 only
-  # where the installation may receive customer identifying data.
-  classification: "<DATA_CLASSIFICATION>"
   eks:
     clusterName: "<EKS_CLUSTER_NAME>"
     # Resource-name prefix, which is the cluster name without its eks- prefix.
@@ -121,6 +117,10 @@ data:
     thirdParty:
       accountId: "000000000000"
       prefix: uniquecr
+data:
+  # C2 or C3, chosen when the installation is set up (AWS-DAT-03). C3 only
+  # where the installation may receive customer identifying data.
+  classification: "<DATA_CLASSIFICATION>"
 zitadel:
   projectId: "<ZITADEL_PROJECT_ID>"
   clientId: "<ZITADEL_CLIENT_ID>"
@@ -164,7 +164,10 @@ FROM_ECR_PRIMARY_PREFIX=$(yq '.aws.ecr.primary.prefix' "$FROM")
 FROM_ECR_THIRDPARTY_ACCOUNT=$(yq '.aws.ecr.thirdParty.accountId' "$FROM")
 FROM_ECR_THIRDPARTY_PREFIX=$(yq '.aws.ecr.thirdParty.prefix' "$FROM")
 FROM_KMS_KEY_ARN=$(yq '.aws.kms.keyArn' "$FROM")
-FROM_DATA_CLASSIFICATION=$(yq '.data.classification // "<DATA_CLASSIFICATION>"' "$FROM")
+# Falls back to C2, not to the token: an installation predating this key has
+# the old default already rendered into the overlay, and that literal is what
+# the first run after the advance has to migrate.
+FROM_DATA_CLASSIFICATION=$(yq '.data.classification // "C2"' "$FROM")
 FROM_EKS_CLUSTER_NAME=$(yq '.aws.eks.clusterName' "$FROM")
 FROM_NAMING_PREFIX=$(yq '.aws.eks.namingPrefix // "<NAMING_PREFIX>"' "$FROM")
 FROM_VPC_ID=$(yq '.aws.vpc.id' "$FROM")
@@ -227,7 +230,12 @@ TO_ECR_PRIMARY_PREFIX=$(yq '.aws.ecr.primary.prefix' "$CONFIG")
 TO_ECR_THIRDPARTY_ACCOUNT=$(yq '.aws.ecr.thirdParty.accountId' "$CONFIG")
 TO_ECR_THIRDPARTY_PREFIX=$(yq '.aws.ecr.thirdParty.prefix' "$CONFIG")
 TO_KMS_KEY_ARN=$(yq '.aws.kms.keyArn' "$CONFIG")
-TO_DATA_CLASSIFICATION=$(yq '.data.classification // "<DATA_CLASSIFICATION>"' "$CONFIG")
+TO_DATA_CLASSIFICATION=$(yq '.data.classification // ""' "$CONFIG")
+if [[ "$TO_DATA_CLASSIFICATION" != "C2" && "$TO_DATA_CLASSIFICATION" != "C3" ]]; then
+  echo "ERROR: data.classification in $CONFIG must be C2 or C3, not '${TO_DATA_CLASSIFICATION}'."
+  echo "       It tags the volumes under the search index, vector index and queue."
+  exit 1
+fi
 TO_EKS_CLUSTER_NAME=$(yq '.aws.eks.clusterName' "$CONFIG")
 TO_NAMING_PREFIX=$(yq '.aws.eks.namingPrefix // "<NAMING_PREFIX>"' "$CONFIG")
 TO_VPC_ID=$(yq '.aws.vpc.id' "$CONFIG")
