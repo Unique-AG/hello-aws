@@ -150,7 +150,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_unhealthy_targets" {
   statistic           = "Maximum"
   threshold           = 0
   treat_missing_data  = "notBreaching"
-  alarm_description   = "${local.playbook_user_path} — the internal ALB has an unhealthy target. One is enough: the ingress path runs two replicas, so one unhealthy target is half the capacity gone."
+  alarm_description   = "${local.playbook_user_path} — the internal ALB has an unhealthy target. Targets are the ingress NLB's own endpoints, one per private subnet, so one unhealthy target is an availability zone off the user path."
   alarm_actions       = [aws_sns_topic.alerts.arn]
   ok_actions          = [aws_sns_topic.alerts.arn]
 
