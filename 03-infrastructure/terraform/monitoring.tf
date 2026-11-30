@@ -80,6 +80,7 @@ locals {
   # Empty base means no link rather than a dangling page number, so an
   # installation that has not mirrored the playbooks reads cleanly.
   playbook_user_path = var.playbook_base_url == "" ? "" : "${var.playbook_base_url}/2914942977 — "
+  playbook_quotas    = var.playbook_base_url == "" ? "" : "${var.playbook_base_url}/2914942977 — "
 }
 
 # R1 (Critical) — the user path's error rate against its availability
