@@ -119,6 +119,26 @@ grafana:
     # Every viewer signs in: the data sources query with the pod's role, not the viewer's.
     auth.anonymous:
       enabled: false
+    # Staff sign-in against Entra, and what they sign in with: this is the
+    # reason the image is pinned ahead of the chart's.
+    #
+    # No client secret. workload_identity makes Grafana present a federated
+    # token from its own service account as the client assertion, which the
+    # app registration trusts through the cluster's OIDC issuer.
+    auth.azuread:
+      enabled: true
+      name: Entra
+      client_authentication: workload_identity
+      client_id: <ENTRA_SSO_CLIENT_ID>
+      federated_credential_audience: api://AzureADTokenExchange
+      auth_url: https://login.microsoftonline.com/<ENTRA_TENANT_ID>/oauth2/v2.0/authorize
+      token_url: https://login.microsoftonline.com/<ENTRA_TENANT_ID>/oauth2/v2.0/token
+      scopes: openid email profile
+      # Entra sends the app roles as a roles claim; without a mapping every
+      # signed-in user would take the default role.
+      role_attribute_path: contains(roles[*], 'infrastructure_support') && 'Admin' || contains(roles[*], 'application_support') && 'Viewer' || ''
+      role_attribute_strict: true
+      allow_assign_grafana_admin: false
   sidecar:
     image:
       registry: <ECR_REGISTRY_THIRDPARTY_BARE>

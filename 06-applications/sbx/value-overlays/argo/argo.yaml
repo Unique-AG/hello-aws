@@ -26,6 +26,23 @@ configs:
     url: https://<DOMAIN_BASE>/argo
     admin.enabled: true
     timeout.reconciliation: 30s
+    # Staff sign-in against Entra. No client secret: useWorkloadIdentity makes
+    # argocd-server present a federated token from its own service account as
+    # the client assertion, which the app registration trusts through the
+    # cluster's OIDC issuer.
+    oidc.config: |
+      name: Entra
+      issuer: https://login.microsoftonline.com/<ENTRA_TENANT_ID>/v2.0
+      clientID: <ENTRA_SSO_CLIENT_ID>
+      azure:
+        useWorkloadIdentity: true
+      requestedScopes:
+        - openid
+        - profile
+        - email
+      requestedIDTokenClaims:
+        roles:
+          essential: true
   rbac:
     create: true
     # no-access, as both fleet policies use: with SSO on, a default of
@@ -46,6 +63,10 @@ configs:
         g, maintain, role:admin
         g, infrastructure_support, role:admin
         g, system_support, role:admin
+        # The Entra app maps Developer to this role. Read-only rather than
+        # admin: it is a wider population than the three above, and without a
+        # binding it would land on the no-access default instead.
+        g, application_support, role:readonly
         g, application_support, role:admin
         ################### POLICIES #####################
         # role:sync-only

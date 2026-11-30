@@ -121,6 +121,15 @@ data:
   # C2 or C3, chosen when the installation is set up (AWS-DAT-03). C3 only
   # where the installation may receive customer identifying data.
   classification: "<DATA_CLASSIFICATION>"
+entra:
+  # Staff SSO. All identifiers, not credentials: each needs an Entra token or
+  # the cluster's federated service account before it does anything. The one
+  # secret stays in Key Vault and is read by External Secrets.
+  tenantId: "<ENTRA_TENANT_ID>"
+  ssoClientId: "<ENTRA_SSO_CLIENT_ID>"
+  readerClientId: "<ENTRA_READER_CLIENT_ID>"
+  vaultUrl: "<AZURE_KEY_VAULT_URL>"
+  secretName: "<ENTRA_SECRET_NAME>"
 zitadel:
   projectId: "<ZITADEL_PROJECT_ID>"
   clientId: "<ZITADEL_CLIENT_ID>"
@@ -164,6 +173,11 @@ FROM_ECR_PRIMARY_PREFIX=$(yq '.aws.ecr.primary.prefix' "$FROM")
 FROM_ECR_THIRDPARTY_ACCOUNT=$(yq '.aws.ecr.thirdParty.accountId' "$FROM")
 FROM_ECR_THIRDPARTY_PREFIX=$(yq '.aws.ecr.thirdParty.prefix' "$FROM")
 FROM_KMS_KEY_ARN=$(yq '.aws.kms.keyArn' "$FROM")
+FROM_ENTRA_TENANT_ID=$(yq '.entra.tenantId // "<ENTRA_TENANT_ID>"' "$FROM")
+FROM_ENTRA_SSO_CLIENT_ID=$(yq '.entra.ssoClientId // "<ENTRA_SSO_CLIENT_ID>"' "$FROM")
+FROM_ENTRA_READER_CLIENT_ID=$(yq '.entra.readerClientId // "<ENTRA_READER_CLIENT_ID>"' "$FROM")
+FROM_AZURE_KEY_VAULT_URL=$(yq '.entra.vaultUrl // "<AZURE_KEY_VAULT_URL>"' "$FROM")
+FROM_ENTRA_SECRET_NAME=$(yq '.entra.secretName // "<ENTRA_SECRET_NAME>"' "$FROM")
 FROM_EKS_CLUSTER_NAME=$(yq '.aws.eks.clusterName' "$FROM")
 FROM_NAMING_PREFIX=$(yq '.aws.eks.namingPrefix // "<NAMING_PREFIX>"' "$FROM")
 FROM_VPC_ID=$(yq '.aws.vpc.id' "$FROM")
@@ -226,6 +240,11 @@ TO_ECR_PRIMARY_PREFIX=$(yq '.aws.ecr.primary.prefix' "$CONFIG")
 TO_ECR_THIRDPARTY_ACCOUNT=$(yq '.aws.ecr.thirdParty.accountId' "$CONFIG")
 TO_ECR_THIRDPARTY_PREFIX=$(yq '.aws.ecr.thirdParty.prefix' "$CONFIG")
 TO_KMS_KEY_ARN=$(yq '.aws.kms.keyArn' "$CONFIG")
+TO_ENTRA_TENANT_ID=$(yq '.entra.tenantId // "<ENTRA_TENANT_ID>"' "$CONFIG")
+TO_ENTRA_SSO_CLIENT_ID=$(yq '.entra.ssoClientId // "<ENTRA_SSO_CLIENT_ID>"' "$CONFIG")
+TO_ENTRA_READER_CLIENT_ID=$(yq '.entra.readerClientId // "<ENTRA_READER_CLIENT_ID>"' "$CONFIG")
+TO_AZURE_KEY_VAULT_URL=$(yq '.entra.vaultUrl // "<AZURE_KEY_VAULT_URL>"' "$CONFIG")
+TO_ENTRA_SECRET_NAME=$(yq '.entra.secretName // "<ENTRA_SECRET_NAME>"' "$CONFIG")
 TO_DATA_CLASSIFICATION=$(yq '.data.classification // ""' "$CONFIG")
 if [[ "$TO_DATA_CLASSIFICATION" != "C2" && "$TO_DATA_CLASSIFICATION" != "C3" ]]; then
   echo "ERROR: data.classification in $CONFIG must be C2 or C3, not '${TO_DATA_CLASSIFICATION}'."
@@ -407,6 +426,19 @@ replace_all "$FROM_KMS_KEY_ARN" "$TO_KMS_KEY_ARN"
 # 3a. Data classification.
 echo "  Data classification ..."
 set_classification_tags "$TO_DATA_CLASSIFICATION"
+
+# 3a2. Staff SSO identifiers.
+echo "  Entra staff SSO ..."
+replace_all "<ENTRA_TENANT_ID>" "${TO_ENTRA_TENANT_ID}"
+replace_all "${FROM_ENTRA_TENANT_ID}" "${TO_ENTRA_TENANT_ID}"
+replace_all "<ENTRA_SSO_CLIENT_ID>" "${TO_ENTRA_SSO_CLIENT_ID}"
+replace_all "${FROM_ENTRA_SSO_CLIENT_ID}" "${TO_ENTRA_SSO_CLIENT_ID}"
+replace_all "<ENTRA_READER_CLIENT_ID>" "${TO_ENTRA_READER_CLIENT_ID}"
+replace_all "${FROM_ENTRA_READER_CLIENT_ID}" "${TO_ENTRA_READER_CLIENT_ID}"
+replace_all "<AZURE_KEY_VAULT_URL>" "${TO_AZURE_KEY_VAULT_URL}"
+replace_all "${FROM_AZURE_KEY_VAULT_URL}" "${TO_AZURE_KEY_VAULT_URL}"
+replace_all "<ENTRA_SECRET_NAME>" "${TO_ENTRA_SECRET_NAME}"
+replace_all "${FROM_ENTRA_SECRET_NAME}" "${TO_ENTRA_SECRET_NAME}"
 
 # 3b. Bedrock inference profile ID (before account ID and region, since ARN contains both)
 echo "  Bedrock Cohere Embed v4 profile ID ..."
