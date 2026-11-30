@@ -491,3 +491,46 @@ variable "data_classification" {
     error_message = "data_classification must be C2 or C3."
   }
 }
+
+#######################################
+# CA 14.2 alarm thresholds
+#######################################
+# The statement asks that the threshold sit in the alarm. These are the
+# starting values, chosen to match each playbook's Alerts row; an installation
+# with a different shape of load moves them here rather than in the alarm.
+
+variable "aurora_cpu_alarm_percent" {
+  description = "Aurora CPU percentage, averaged over 15 minutes, that raises the warning."
+  type        = number
+  default     = 80
+}
+
+variable "aurora_freeable_memory_alarm_bytes" {
+  description = "Aurora freeable memory below which the warning is raised. Absolute because the metric is in bytes; raise it with the instance class."
+  type        = number
+  default     = 536870912 # 512 MiB
+}
+
+variable "aurora_connections_alarm_count" {
+  description = "Aurora connection count that raises the warning. Aurora's max_connections scales with instance memory, so this is a floor to be reviewed per installation rather than a derived figure."
+  type        = number
+  default     = 150
+}
+
+variable "aurora_replica_lag_alarm_ms" {
+  description = "Aurora replica lag in milliseconds that raises the warning. Only alarmed when the cluster has a reader."
+  type        = number
+  default     = 1000
+}
+
+variable "valkey_memory_alarm_percent" {
+  description = "Cache memory percentage that raises the warning, ahead of the eviction alarm."
+  type        = number
+  default     = 80
+}
+
+variable "bedrock_throttle_alarm_count" {
+  description = "Throttled Bedrock invocations in a five-minute period, over two periods, that raise the warning. Zero means any sustained throttling is reported."
+  type        = number
+  default     = 0
+}
