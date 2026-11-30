@@ -54,6 +54,13 @@ resource "aws_launch_template" "podvm" {
   # version; without this an AMI change would be created but never launched.
   update_default_version = true
 
+  lifecycle {
+    precondition {
+      condition     = data.aws_ec2_instance_type.governed[var.podvm_instance_type].encryption_in_transit_supported
+      error_message = "podvm_instance_type cannot encrypt traffic to another instance, and a sandbox VM's traffic crosses the VXLAN tunnel to its worker node. See instance-encryption.tf."
+    }
+  }
+
   iam_instance_profile {
     arn = aws_iam_instance_profile.podvm[0].arn
   }
