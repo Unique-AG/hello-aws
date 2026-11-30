@@ -321,7 +321,11 @@ replace_all() {
   local old="$1"
   local new="$2"
 
-  if [[ "$old" == "$new" ]]; then
+  # An empty search matches every line and reaches sed as an empty
+  # expression, which it rejects — aborting the run before the state is
+  # saved, so every retry fails the same way. A caller with nothing to
+  # search for has nothing to do.
+  if [[ -z "$old" || "$old" == "$new" ]]; then
     return 0
   fi
 
@@ -428,7 +432,28 @@ echo "  Data classification ..."
 set_classification_tags "$TO_DATA_CLASSIFICATION"
 
 # 3a2. Staff SSO identifiers.
+ENTRA_SET=""
+for v in "$TO_ENTRA_TENANT_ID" "$TO_ENTRA_SSO_CLIENT_ID" "$TO_ENTRA_READER_CLIENT_ID" \
+         "$TO_AZURE_KEY_VAULT_URL" "$TO_ENTRA_SECRET_NAME"; do
+  [[ -n "$v" && "$v" != "<"*">" ]] && ENTRA_SET="yes"
+done
+if [[ -z "$ENTRA_SET" ]]; then
+  # Staff SSO is optional. Leaving the placeholders is what makes it optional:
+  # substituting blanks would consume them, save the blanks as the applied
+  # state, and leave nothing for a later run to find and fill in.
+  echo "  Entra staff SSO ... not configured, placeholders kept"
+else
+for v in tenantId:"$TO_ENTRA_TENANT_ID" ssoClientId:"$TO_ENTRA_SSO_CLIENT_ID" \
+         readerClientId:"$TO_ENTRA_READER_CLIENT_ID" vaultUrl:"$TO_AZURE_KEY_VAULT_URL" \
+         secretName:"$TO_ENTRA_SECRET_NAME"; do
+  if [[ -z "${v#*:}" || "${v#*:}" == "<"*">" ]]; then
+    echo "ERROR: entra.${v%%:*} in $CONFIG is empty while the other Entra values are set."
+    echo "       Set all five, or none of them to leave staff SSO unconfigured."
+    exit 1
+  fi
+done
 echo "  Entra staff SSO ..."
+
 # Through sentinels, as the cluster name and naming prefix are. These are two
 # identifiers of the same shape, and one installation's new value can be
 # another's old one: writing them in sequence lets the second pass rewrite
@@ -455,6 +480,7 @@ replace_all "<AZURE_KEY_VAULT_URL>" "${TO_AZURE_KEY_VAULT_URL}"
 replace_all "${FROM_AZURE_KEY_VAULT_URL}" "${TO_AZURE_KEY_VAULT_URL}"
 replace_all "<ENTRA_SECRET_NAME>" "${TO_ENTRA_SECRET_NAME}"
 replace_all "${FROM_ENTRA_SECRET_NAME}" "${TO_ENTRA_SECRET_NAME}"
+fi
 
 # 3b. Bedrock inference profile ID (before account ID and region, since ARN contains both)
 echo "  Bedrock Cohere Embed v4 profile ID ..."
