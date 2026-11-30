@@ -178,6 +178,29 @@ resource "aws_kms_key" "general" {
         Resource = "*"
       },
       {
+        # Without this an alarm transitions, fails to publish, and says so only
+        # in its own history: "does not have authorization to access the SNS
+        # topic encryption key".
+        Sid    = "Allow CloudWatch alarms to publish to the encrypted alerts topic"
+        Effect = "Allow"
+        Principal = {
+          Service = "cloudwatch.amazonaws.com"
+        }
+        Action = [
+          "kms:Decrypt",
+          "kms:GenerateDataKey*"
+        ]
+        Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+          ArnLike = {
+            "aws:SourceArn" = "arn:aws:cloudwatch:${var.aws_region}:${data.aws_caller_identity.current.account_id}:alarm:*"
+          }
+        }
+      },
+      {
         Sid    = "Allow EFS"
         Effect = "Allow"
         Principal = {
