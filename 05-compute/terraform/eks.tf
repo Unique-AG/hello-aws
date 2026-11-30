@@ -600,11 +600,13 @@ resource "aws_eks_node_group" "pool" {
 
   lifecycle {
     precondition {
-      condition = alltrue([
+      # An empty list is not a vacuous pass: the provider then omits the
+      # field and EKS falls back to t3.medium, which cannot encrypt.
+      condition = length(each.value.instance_types) > 0 && alltrue([
         for t in each.value.instance_types :
         data.aws_ec2_instance_type.governed[t].encryption_in_transit_supported
       ])
-      error_message = "Node pool ${each.key} names an instance type that cannot encrypt traffic to another instance. See instance-encryption.tf: the capability is per type, so check the candidate with describe-instance-types rather than reading the generation."
+      error_message = "Node pool ${each.key} must name at least one instance type, and every one of them must encrypt traffic to another instance. See instance-encryption.tf: the capability is per type, so check the candidate with describe-instance-types rather than reading the generation."
     }
   }
 
