@@ -134,6 +134,10 @@ quotas:
     name: Grants per CMK
     layers: [04-data-and-ai, 05-compute]
     values: { small: 50000, medium: 50000, large: 50000 }
+    # Service Quotas reports no usage metric for this one, but CloudWatch
+    # publishes it anyway, per key rather than per account. per_key says so:
+    # the alarm is built from the keys this blueprint owns, not from here.
+    usage_metric: { service: "KMS", resource: "GrantsPerKey", class: "None", per_key: true }
 
   - key: acmpca_issue_certificate_rate
     service_code: acm-pca
