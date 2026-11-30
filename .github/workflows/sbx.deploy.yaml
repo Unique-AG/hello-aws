@@ -187,3 +187,17 @@ jobs:
           plan_name: sbx-compute
           apply_branch: deploy/sbx
           github_token: ${{ secrets.GITHUB_TOKEN }}
+
+  # The apply has already happened by here, so this reports rather than
+  # prevents — but it turns a bad apply into a red run attached to the deploy
+  # instead of a failure the next scheduled suite finds hours later. It shares
+  # the e2e-aws-suite concurrency group, so it queues behind a watchdog run
+  # rather than racing one.
+  smoke:
+    name: 💨 Smoke
+    needs: compute
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/e2e-smoke.yaml
+    secrets: inherit
