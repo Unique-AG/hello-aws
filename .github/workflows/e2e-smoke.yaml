@@ -14,6 +14,9 @@ concurrency:
 
 on:
   workflow_dispatch:
+  # Called by the sbx deploy after the last terraform layer, so an apply is
+  # checked against the real user path rather than only by the next schedule.
+  workflow_call:
   schedule:
     # Ahead of the watchdog's dense window, which starts at 05:00. Only one run
     # can be pending in the shared concurrency group, so a smoke run queued
