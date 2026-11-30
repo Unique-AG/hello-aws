@@ -172,3 +172,63 @@ resource "aws_cloudwatch_metric_alarm" "bedrock_server_errors" {
 # which publishes as a service principal and so needs an SNS topic policy the
 # topic does not have; ElastiCache node-based clusters cannot use EventBridge at
 # all and publish only to an unencrypted topic, which this installation rejects.
+
+#######################################
+# The failover half of R10 and R11
+#######################################
+
+# Aurora reports a failover as an event, not as a metric breach. The input
+# transformer carries the playbook URL into the message, which is the
+# convention for an event rather than an alarm.
+resource "aws_cloudwatch_event_rule" "aurora_events" {
+  name        = "${module.naming.id}-aurora-events"
+  description = "Aurora failover and failure notifications"
+
+  event_pattern = jsonencode({
+    source        = ["aws.rds"]
+    "detail-type" = ["RDS DB Cluster Event", "RDS DB Instance Event"]
+    detail = {
+      SourceIdentifier = [{ prefix = aws_rds_cluster.postgres.cluster_identifier }]
+    }
+  })
+
+  tags = { Name = "${module.naming.id}-aurora-events" }
+}
+
+resource "aws_cloudwatch_event_target" "aurora_events" {
+  rule      = aws_cloudwatch_event_rule.aurora_events.name
+  target_id = "alerts"
+  arn       = local.alerts_topic
+
+  input_transformer {
+    input_paths = {
+      message = "$.detail.Message"
+      source  = "$.detail.SourceIdentifier"
+    }
+    input_template = "\"${local.playbook_aurora} — Aurora <source>: <message>\""
+  }
+}
+
+# ElastiCache sends no failover event to EventBridge and cannot publish to an
+# encrypted topic, so the failover is read from the metric instead: the node
+# configured as primary is the one that should hold IsMaster.
+resource "aws_cloudwatch_metric_alarm" "valkey_failover" {
+  count = var.elasticache_num_cache_nodes > 1 ? 1 : 0
+
+  alarm_name          = "${module.naming.id}-valkey-failover"
+  comparison_operator = "LessThanThreshold"
+  evaluation_periods  = 2
+  metric_name         = "IsMaster"
+  namespace           = "AWS/ElastiCache"
+  period              = 60
+  statistic           = "Maximum"
+  threshold           = 1
+  treat_missing_data  = "breaching"
+  alarm_description   = "${local.playbook_valkey} — the cache has failed over: ${format("%s-001", aws_elasticache_replication_group.redis.replication_group_id)} is no longer the primary. It stays raised until the group is back on its configured primary."
+  alarm_actions       = [local.alerts_topic]
+  ok_actions          = [local.alerts_topic]
+
+  dimensions = {
+    CacheClusterId = format("%s-001", aws_elasticache_replication_group.redis.replication_group_id)
+  }
+}
