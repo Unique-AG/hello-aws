@@ -429,12 +429,28 @@ set_classification_tags "$TO_DATA_CLASSIFICATION"
 
 # 3a2. Staff SSO identifiers.
 echo "  Entra staff SSO ..."
-replace_all "<ENTRA_TENANT_ID>" "${TO_ENTRA_TENANT_ID}"
-replace_all "${FROM_ENTRA_TENANT_ID}" "${TO_ENTRA_TENANT_ID}"
-replace_all "<ENTRA_SSO_CLIENT_ID>" "${TO_ENTRA_SSO_CLIENT_ID}"
-replace_all "${FROM_ENTRA_SSO_CLIENT_ID}" "${TO_ENTRA_SSO_CLIENT_ID}"
-replace_all "<ENTRA_READER_CLIENT_ID>" "${TO_ENTRA_READER_CLIENT_ID}"
-replace_all "${FROM_ENTRA_READER_CLIENT_ID}" "${TO_ENTRA_READER_CLIENT_ID}"
+# Through sentinels, as the cluster name and naming prefix are. These are two
+# identifiers of the same shape, and one installation's new value can be
+# another's old one: writing them in sequence lets the second pass rewrite
+# what the first just wrote, and both fields end up holding the reader. Every
+# value goes to a sentinel first and is resolved after, so no pass can see
+# what another wrote.
+SSO_CLIENT_SENTINEL="__ENTRA_SSO_CLIENT_ID_SENTINEL__"
+READER_CLIENT_SENTINEL="__ENTRA_READER_CLIENT_ID_SENTINEL__"
+TENANT_SENTINEL="__ENTRA_TENANT_ID_SENTINEL__"
+
+replace_all "<ENTRA_SSO_CLIENT_ID>" "$SSO_CLIENT_SENTINEL"
+replace_all "${FROM_ENTRA_SSO_CLIENT_ID}" "$SSO_CLIENT_SENTINEL"
+replace_all "<ENTRA_READER_CLIENT_ID>" "$READER_CLIENT_SENTINEL"
+replace_all "${FROM_ENTRA_READER_CLIENT_ID}" "$READER_CLIENT_SENTINEL"
+replace_all "<ENTRA_TENANT_ID>" "$TENANT_SENTINEL"
+replace_all "${FROM_ENTRA_TENANT_ID}" "$TENANT_SENTINEL"
+
+replace_all "$SSO_CLIENT_SENTINEL" "${TO_ENTRA_SSO_CLIENT_ID}"
+replace_all "$READER_CLIENT_SENTINEL" "${TO_ENTRA_READER_CLIENT_ID}"
+replace_all "$TENANT_SENTINEL" "${TO_ENTRA_TENANT_ID}"
+
+# These two cannot be mistaken for each other or for an identifier.
 replace_all "<AZURE_KEY_VAULT_URL>" "${TO_AZURE_KEY_VAULT_URL}"
 replace_all "${FROM_AZURE_KEY_VAULT_URL}" "${TO_AZURE_KEY_VAULT_URL}"
 replace_all "<ENTRA_SECRET_NAME>" "${TO_ENTRA_SECRET_NAME}"
