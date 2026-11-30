@@ -26,7 +26,8 @@ resources:
         azurekv:
           authType: WorkloadIdentity
           vaultUrl: <AZURE_KEY_VAULT_URL>
-          tenantId: <ENTRA_TENANT_ID>
+          # No tenantId here. The provider takes it from the service account's
+          # annotation, and having both is an error rather than agreement.
           serviceAccountRef:
             name: zitadel-entra-reader
             namespace: unique

@@ -16,6 +16,29 @@ repoServer:
 server:
   ingress:
     enabled: false
+  # useWorkloadIdentity reads a token file; it does not create one. On a
+  # cluster with Azure's webhook the webhook projects it, and EKS has no such
+  # webhook, so the projection is declared here. The audience is what the
+  # federated credential on the app registration trusts.
+  env:
+    - name: AZURE_FEDERATED_TOKEN_FILE
+      value: /var/run/secrets/azure/tokens/azure-identity-token
+    - name: AZURE_CLIENT_ID
+      value: <ENTRA_SSO_CLIENT_ID>
+    - name: AZURE_TENANT_ID
+      value: <ENTRA_TENANT_ID>
+  volumes:
+    - name: azure-identity-token
+      projected:
+        sources:
+          - serviceAccountToken:
+              path: azure-identity-token
+              audience: api://AzureADTokenExchange
+              expirationSeconds: 3600
+  volumeMounts:
+    - name: azure-identity-token
+      mountPath: /var/run/secrets/azure/tokens
+      readOnly: true
 configs:
   params:
     server.basehref: /argo
