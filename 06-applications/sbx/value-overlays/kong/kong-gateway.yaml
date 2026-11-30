@@ -15,4 +15,20 @@ resources:
           allowedRoutes:
             namespaces:
               from: All
+        # DAT-21, first of two steps. Additive on purpose: port 80 keeps
+        # serving until the load balancer has been moved over, because layer 03
+        # applies before this one and the user path would otherwise be down
+        # between the two applies. The certificate is the one the chart already
+        # issues from the internal CA for the proxy.
+        - name: https
+          protocol: HTTPS
+          port: 443
+          tls:
+            mode: Terminate
+            certificateRefs:
+              - kind: Secret
+                name: kong-gateway-proxy-cert
+          allowedRoutes:
+            namespaces:
+              from: All
 
