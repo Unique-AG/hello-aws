@@ -73,6 +73,98 @@ jobs:
           for n in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; do
             printf '%s=\n' "$n" >> "$GITHUB_ENV"
           done
+      - name: Wait for the front door to hold steady
+        # A terraform apply returns when the API accepted the change, not when
+        # Argo CD has finished rolling the workloads it changed. Without this
+        # the suite opens a session against a pod that is about to terminate
+        # and reports a red run for a good apply — which is how a post-deploy
+        # check gets switched off before it ever catches a bad one.
+        env:
+          READY_BUDGET_SECONDS: "600"
+          READY_INTERVAL_SECONDS: "10"
+          READY_CONSECUTIVE: "3"
+          READY_REQUEST_TIMEOUT: "15"
+        run: |
+          # errexit is on by default in Actions; keep it, and handle curl's
+          # non-zero exits explicitly below.
+          set -uo pipefail
+
+          # config.ts treats a whitespace-only override as unset but passes a
+          # non-blank one through untouched. Resolve the URLs the same way, or
+          # the gate polls a different host than the suite.
+          blank() { [ -z "$(printf '%s' "${1:-}" | tr -d '[:space:]')" ]; }
+
+          app="${CHAT_APP_URL:-}";     blank "$app"   && app=""
+          idp="${ZITADEL_DOMAIN:-}";   blank "$idp"   && idp=""
+          base="${BASE_DOMAIN:-}";     blank "$base"  && base=""
+          ident="${IDENTITY_DOMAIN:-}"; blank "$ident" && ident=""
+
+          [ -z "$app" ] && [ -n "$base" ] && app="https://${base}/chat"
+          if [ -z "$idp" ]; then
+            [ -z "$ident" ] && [ -n "$base" ] && ident="id.${base}"
+            [ -n "$ident" ] && idp="https://${ident}"
+          fi
+
+          if [ -z "$app" ] || [ -z "$idp" ]; then
+            echo "::error::No app or identity URL to poll. The suite credentials must set BASE_DOMAIN, or the explicit CHAT_APP_URL and ZITADEL_DOMAIN."
+            exit 1
+          fi
+
+          # A deadline, not an attempt count: a run of timed-out requests would
+          # otherwise stretch the budget several times over, and this step holds
+          # the shared e2e-aws-suite slot the whole time it waits.
+          deadline=$(( $(date +%s) + READY_BUDGET_SECONDS ))
+          streak=0
+
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            ok=1
+            for pair in "app:$app" "identity:$idp"; do
+              name="${pair%%:*}"
+              url="${pair#*:}"
+
+              left=$(( deadline - $(date +%s) ))
+              [ "$left" -lt 1 ] && left=1
+              t=$(( left < READY_REQUEST_TIMEOUT ? left : READY_REQUEST_TIMEOUT ))
+
+              # GitHub runs this step under errexit, which set -uo does not
+              # clear: a bare assignment would exit here instead of retrying.
+              rc=0
+              code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time "$t" "$url" 2>/dev/null) || rc=$?
+
+              # A 2xx with a non-zero exit is a truncated transfer, not a pass.
+              if [ "$rc" -ne 0 ]; then
+                echo "$name: curl exited $rc after ${t}s (last status ${code:-none})"
+                ok=0
+              else
+                case "$code" in
+                  2*|3*) ;;
+                  *) echo "$name: answered $code"; ok=0 ;;
+                esac
+              fi
+            done
+
+            if [ "$ok" -eq 1 ]; then
+              streak=$(( streak + 1 ))
+              if [ "$streak" -ge "$READY_CONSECUTIVE" ]; then
+                echo "Both endpoints served $streak checks in a row. Starting the suite."
+                exit 0
+              fi
+            else
+              # A single good response proves nothing mid-rollout: the next pod
+              # to terminate takes it away again. Only an unbroken run counts.
+              [ "$streak" -gt 0 ] && echo "Streak of $streak broken."
+              streak=0
+            fi
+
+            left=$(( deadline - $(date +%s) ))
+            [ "$left" -le 0 ] && break
+            s=$(( left < READY_INTERVAL_SECONDS ? left : READY_INTERVAL_SECONDS ))
+            sleep "$s"
+          done
+
+          echo "::error::The deployment did not serve ${READY_CONSECUTIVE} consecutive checks within ${READY_BUDGET_SECONDS}s. This is a reachability failure, not a flaky test; each failed check is logged above."
+          exit 1
+
       - run: npm run test:smoke
       - name: Publish validation evidence
         # Counts only. The JSON report carries test output and artifacts are
