@@ -28,9 +28,35 @@ data "aws_iam_policy_document" "chatbot_assume" {
   }
 }
 
-# Chatbot requires a role even where the channel only reads notifications.
-# This one carries no permissions, and the guardrail below denies anything a
-# future change might add to it.
+# Chatbot reads the alarm behind a notification to render it, so a channel
+# with no CloudWatch read loses the chart and the alarm history.
+data "aws_iam_policy_document" "chatbot_notifications" {
+  statement {
+    sid    = "ReadAlarmsToRenderThem"
+    effect = "Allow"
+    actions = [
+      "cloudwatch:Describe*",
+      "cloudwatch:Get*",
+      "cloudwatch:List*",
+    ]
+    # These CloudWatch reads admit no resource-level permissions.
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_policy" "chatbot_notifications" {
+  count = local.slack_alerts_enabled ? 1 : 0
+
+  name        = "iam-${module.naming.id}-chatbot-notifications"
+  description = "The CloudWatch reads Chatbot needs to render an alarm notification, and nothing else."
+  policy      = data.aws_iam_policy_document.chatbot_notifications.json
+
+  tags = {
+    Name    = "iam-${module.naming.id}-chatbot-notifications"
+    Purpose = "alert-routing"
+  }
+}
+
 resource "aws_iam_role" "chatbot" {
   count = local.slack_alerts_enabled ? 1 : 0
 
@@ -41,6 +67,13 @@ resource "aws_iam_role" "chatbot" {
     Name    = "iam-${module.naming.id}-chatbot"
     Purpose = "alert-routing"
   }
+}
+
+resource "aws_iam_role_policy_attachment" "chatbot_notifications" {
+  count = local.slack_alerts_enabled ? 1 : 0
+
+  role       = aws_iam_role.chatbot[0].name
+  policy_arn = aws_iam_policy.chatbot_notifications[0].arn
 }
 
 resource "aws_chatbot_slack_channel_configuration" "alerts" {
@@ -55,8 +88,9 @@ resource "aws_chatbot_slack_channel_configuration" "alerts" {
 
   # Without this the channel is granted AdministratorAccess by default, which
   # would make anyone who can post in it an administrator of this account.
-  # The channel is here to be read, not typed into.
-  guardrail_policy_arns       = ["arn:aws:iam::aws:policy/AWSDenyAll"]
+  # The guardrail caps Chatbot itself as well as the channel, so it has to
+  # allow the reads above rather than deny everything.
+  guardrail_policy_arns       = [aws_iam_policy.chatbot_notifications[0].arn]
   user_authorization_required = true
 
   tags = {
