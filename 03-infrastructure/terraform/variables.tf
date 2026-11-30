@@ -342,3 +342,14 @@ variable "playbook_base_url" {
   type        = string
   default     = ""
 }
+
+variable "quota_usage_alarm_percent" {
+  description = "Percentage of an account quota at which its usage alarm fires. Requesting an increase takes days, so this is set to leave room rather than to report the breach."
+  type        = number
+  default     = 80
+
+  validation {
+    condition     = var.quota_usage_alarm_percent > 0 && var.quota_usage_alarm_percent < 100
+    error_message = "quota_usage_alarm_percent must be above 0 and below 100."
+  }
+}
