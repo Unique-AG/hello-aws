@@ -89,7 +89,8 @@ def main() -> int:
             print(f"::error::{p}")
         print(
             "\nEvery role the blueprint creates carries the estate permissions boundary.\n"
-            "Add: permissions_boundary = local.permissions_boundary",
+            "Add: permissions_boundary = local.permissions_boundary\n"
+            "A layer that had no roles before has no iam-boundary.tf either; copy one.",
             file=sys.stderr,
         )
         return 1
