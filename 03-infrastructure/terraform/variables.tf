@@ -316,13 +316,13 @@ variable "data_classification" {
   }
 }
 
-variable "user_path_error_rate_objective_percent" {
-  description = "Percentage of 5xx responses on the user path that counts as breaching. Derived from the Incident Response Process uptime target (OM 4.2), deliberately stricter than any customer agreement."
+variable "user_path_availability_objective_percent" {
+  description = "Monthly availability objective for the user path, from the Incident Response Process uptime target (OM 4.2). The error budget and the burn-rate alarm thresholds are derived from it; do not set a rate here."
   type        = number
-  default     = 1
+  default     = 99.95
 
   validation {
-    condition     = var.user_path_error_rate_objective_percent > 0 && var.user_path_error_rate_objective_percent <= 100
-    error_message = "user_path_error_rate_objective_percent must be between 0 and 100."
+    condition     = var.user_path_availability_objective_percent > 0 && var.user_path_availability_objective_percent < 100
+    error_message = "user_path_availability_objective_percent must be above 0 and below 100."
   }
 }

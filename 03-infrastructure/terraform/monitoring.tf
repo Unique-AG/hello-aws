@@ -80,26 +80,39 @@ locals {
   playbook_user_path = "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2914942977"
 }
 
-# R1 (Critical) — the user path's error rate above its objective, measured at
-# the load balancer. The gateway half of this row is a Prometheus rule on Kong.
-resource "aws_cloudwatch_metric_alarm" "alb_user_path_error_rate" {
-  count = var.enable_ingress_nlb ? 1 : 0
+# R1 (Critical) — the user path's error rate against its availability
+# objective, measured at the load balancer. The gateway half is a Prometheus
+# rule on Kong, which uses the same two windows and the same figure.
+#
+# Not a flat threshold: 0.05% of requests over five minutes is noise on a quiet
+# installation. This is the usual multi-window burn rate — the budget is only
+# reported as spent when both a one-hour and a five-minute window agree, which
+# is what "fires first, before the month is at risk" asks for.
 
-  alarm_name          = "${module.naming.id}-alb-user-path-error-rate"
+locals {
+  # 99.95% a month leaves 0.05% of requests, about 22 minutes of a 30-day month.
+  user_path_error_budget_percent = 100 - var.user_path_availability_objective_percent
+
+  # 14.4x the sustainable rate spends 2% of the month's budget in an hour.
+  user_path_fast_burn_percent = 14.4 * local.user_path_error_budget_percent
+}
+
+resource "aws_cloudwatch_metric_alarm" "alb_user_path_burn" {
+  for_each = var.enable_ingress_nlb ? { "5m" = 300, "1h" = 3600 } : {}
+
+  alarm_name          = "${module.naming.id}-alb-user-path-burn-${each.key}"
   comparison_operator = "GreaterThanThreshold"
-  evaluation_periods  = 2
-  threshold           = var.user_path_error_rate_objective_percent
+  evaluation_periods  = 1
+  threshold           = local.user_path_fast_burn_percent
   treat_missing_data  = "notBreaching"
-  alarm_description   = "${local.playbook_user_path} — 5xx responses exceed ${var.user_path_error_rate_objective_percent}% of requests on the internal ALB. The objective comes from the Incident Response Process uptime target (OM 4.2), which is stricter than any customer agreement, so this fires before an agreement is at risk."
-  alarm_actions       = [aws_sns_topic.alerts.arn]
-  ok_actions          = [aws_sns_topic.alerts.arn]
+  alarm_description   = "${local.playbook_user_path} — 5xx above ${local.user_path_fast_burn_percent}% of requests over ${each.key}. One window of the burn-rate pair; the composite alarm is the one that reports."
 
   # A rate, not a count: a busy installation and a quiet one should alarm at
   # the same quality of service.
   metric_query {
     id          = "error_rate"
     expression  = "100 * (elb5xx + target5xx) / IF(requests > 0, requests, 1)"
-    label       = "5xx as a percentage of requests"
+    label       = "5xx as a percentage of requests over ${each.key}"
     return_data = true
   }
 
@@ -108,7 +121,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_user_path_error_rate" {
     metric {
       metric_name = "HTTPCode_ELB_5XX_Count"
       namespace   = "AWS/ApplicationELB"
-      period      = 300
+      period      = each.value
       stat        = "Sum"
       dimensions  = { LoadBalancer = aws_lb.cloudfront[0].arn_suffix }
     }
@@ -119,7 +132,7 @@ resource "aws_cloudwatch_metric_alarm" "alb_user_path_error_rate" {
     metric {
       metric_name = "HTTPCode_Target_5XX_Count"
       namespace   = "AWS/ApplicationELB"
-      period      = 300
+      period      = each.value
       stat        = "Sum"
       dimensions  = { LoadBalancer = aws_lb.cloudfront[0].arn_suffix }
     }
@@ -130,11 +143,25 @@ resource "aws_cloudwatch_metric_alarm" "alb_user_path_error_rate" {
     metric {
       metric_name = "RequestCount"
       namespace   = "AWS/ApplicationELB"
-      period      = 300
+      period      = each.value
       stat        = "Sum"
       dimensions  = { LoadBalancer = aws_lb.cloudfront[0].arn_suffix }
     }
   }
+}
+
+# Only this one notifies. Either window alone is noise.
+resource "aws_cloudwatch_composite_alarm" "alb_user_path_error_budget" {
+  count = var.enable_ingress_nlb ? 1 : 0
+
+  alarm_name        = "${module.naming.id}-alb-user-path-error-budget"
+  alarm_description = "${local.playbook_user_path} — the user path is spending its error budget 14.4x faster than ${var.user_path_availability_objective_percent}% a month allows, over both an hour and five minutes. Left alone it spends 2% of the month in an hour."
+  alarm_actions     = [aws_sns_topic.alerts.arn]
+  ok_actions        = [aws_sns_topic.alerts.arn]
+
+  alarm_rule = join(" AND ", [
+    for w in ["1h", "5m"] : "ALARM(${aws_cloudwatch_metric_alarm.alb_user_path_burn[w].alarm_name})"
+  ])
 }
 
 # R12 (Warning) — load balancer targets unhealthy.
