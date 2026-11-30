@@ -435,6 +435,11 @@ resource "aws_kms_key" "events" {
       {
         # The three actions EventBridge documents for a customer managed key.
         # Without them a delivery to an encrypted queue fails silently.
+        #
+        # aws:SourceArn carries the *rule* ARN on this call, not the queue's.
+        # Demonstrated on an isolated key: a matching pattern delivered in ten
+        # seconds, a deliberately non-matching one delivered nothing and left
+        # one FailedInvocation.
         Sid    = "Allow EventBridge to use the key"
         Effect = "Allow"
         Principal = {
@@ -446,6 +451,11 @@ resource "aws_kms_key" "events" {
           "kms:DescribeKey"
         ]
         Resource = "*"
+        Condition = {
+          ArnLike = {
+            "aws:SourceArn" = "arn:aws:events:${var.aws_region}:${data.aws_caller_identity.current.account_id}:rule/${module.naming.id}-karpenter-*"
+          }
+        }
       }
     ]
   })
