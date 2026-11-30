@@ -353,3 +353,15 @@ variable "quota_usage_alarm_percent" {
     error_message = "quota_usage_alarm_percent must be above 0 and below 100."
   }
 }
+
+variable "slack_workspace_id" {
+  description = "Slack workspace that AWS Chatbot is authorised against, the team id beginning with T. It only exists after someone completes the OAuth flow once in the Chatbot console, so it cannot be derived. Empty leaves alerts unrouted."
+  type        = string
+  default     = ""
+}
+
+variable "slack_alert_channel_id" {
+  description = "Slack channel that receives the alerts, the id at the end of the channel's link. Empty leaves alerts unrouted."
+  type        = string
+  default     = ""
+}
