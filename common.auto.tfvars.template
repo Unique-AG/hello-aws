@@ -38,3 +38,15 @@ product_moniker = "df"         # Short form for resource names (2-10 chars)
 
 # Azure Container Registry (for ECR pull-through cache in compute layer)
 acr_registry_url = "example.azurecr.io"  # Your Azure Container Registry URL
+
+#######################################
+# IAM
+#######################################
+# The estate permissions boundary every role this blueprint creates must sit
+# under (CA 6.1). The landing zone creates the policy in each member account;
+# the ARN is installation-specific, which is why it is not in the repository.
+# Leave empty until that policy exists. Setting it is one-way — the boundary
+# denies its own removal, so emptying it again fails the apply.
+#
+# permissions_boundary_arn = "arn:aws:iam::<account>:policy/<boundary name>"
+permissions_boundary_arn = ""

@@ -76,8 +76,10 @@ resource "aws_iam_policy" "chatbot_notifications" {
 resource "aws_iam_role" "chatbot" {
   count = local.slack_alerts_enabled ? 1 : 0
 
-  name               = "iam-${module.naming.id}-chatbot"
-  assume_role_policy = data.aws_iam_policy_document.chatbot_assume.json
+  name = "iam-${module.naming.id}-chatbot"
+
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.chatbot_assume.json
 
   tags = {
     Name    = "iam-${module.naming.id}-chatbot"

@@ -24,10 +24,11 @@ data "aws_iam_policy_document" "podvm_assume" {
 }
 
 resource "aws_iam_role" "podvm" {
-  count              = local.podvm_count
-  name               = "${module.naming.id}-podvm"
-  assume_role_policy = data.aws_iam_policy_document.podvm_assume[0].json
-  tags               = merge(module.naming.tags, { Name = "role-${module.naming.id}-podvm" })
+  count                = local.podvm_count
+  name                 = "${module.naming.id}-podvm"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.podvm_assume[0].json
+  tags                 = merge(module.naming.tags, { Name = "role-${module.naming.id}-podvm" })
 }
 
 # Deliberately no policies: the guest pulls with the auth.json cloud-api-adaptor

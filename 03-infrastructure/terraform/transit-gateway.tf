@@ -57,6 +57,8 @@ resource "aws_iam_role" "connectivity_account" {
 
   name = "${module.naming.id}-connectivity-cross-account-role"
 
+  permissions_boundary = local.permissions_boundary
+
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
