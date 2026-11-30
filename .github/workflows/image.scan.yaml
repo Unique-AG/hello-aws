@@ -137,8 +137,11 @@ jobs:
       matrix:
         image: ${{ fromJson(needs.inventory.outputs.images) }}
     steps:
-      # For .trivy-acceptances.yaml. Nothing else in this job reads the tree.
+      # For .trivy-acceptances.yaml. Nothing else in this job reads the tree,
+      # and nothing needs git afterwards, so the credential is not kept.
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
 
       - name: Install yq
         run: |
@@ -182,6 +185,10 @@ jobs:
         run: |
           set -euo pipefail
           v() { jq "$1" trivy.json; }
+
+          # Before any exit below: the upload runs on always(), and without
+          # this every job would upload as "trivy-" and collide.
+          echo "SLUG=$(printf '%s' "$IMAGE" | tr '/:@' '___')" >> "$GITHUB_ENV"
 
           # An acceptance past its date fails the scan: CA 9.3 allows a finding
           # to stand under a dated exception, not under a forgotten one.
@@ -237,10 +244,13 @@ jobs:
             echo "Secrets: ${secrets_total} (HIGH/CRITICAL: ${gate_secrets})"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "SLUG=$(printf '%s' "$IMAGE" | tr '/:@' '___')" >> "$GITHUB_ENV"
-
           if [ "$gate_vulns" -gt 0 ] || [ "$gate_secrets" -gt 0 ]; then
-            echo "::error::${IMAGE}: ${gate_vulns} fixable HIGH/CRITICAL OS-package vulnerability(ies), ${gate_secrets} HIGH/CRITICAL secret(s). Move to a newer image, or record a dated acceptance in .trivy-acceptances.yaml."
+            if [ "$gate_vulns" -gt 0 ]; then
+              echo "::error::${IMAGE}: ${gate_vulns} fixable HIGH/CRITICAL OS-package vulnerability(ies). Move to a newer image, or record a dated acceptance in .trivy-acceptances.yaml."
+            fi
+            if [ "$gate_secrets" -gt 0 ]; then
+              echo "::error::${IMAGE}: ${gate_secrets} HIGH/CRITICAL secret(s). An acceptance does not cover these — the secret has to leave the image, and be rotated."
+            fi
             exit 1
           fi
 
