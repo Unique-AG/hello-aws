@@ -130,6 +130,11 @@ entra:
   readerClientId: "<ENTRA_READER_CLIENT_ID>"
   vaultUrl: "<AZURE_KEY_VAULT_URL>"
   secretName: "<ENTRA_SECRET_NAME>"
+playbooks:
+  # Where this installation's operational playbooks live, without a trailing
+  # slash. The page numbers in the alert annotations are the ones Unique
+  # publishes, so set this only once they are mirrored.
+  baseUrl: "<PLAYBOOK_BASE_URL>"
 zitadel:
   projectId: "<ZITADEL_PROJECT_ID>"
   clientId: "<ZITADEL_CLIENT_ID>"
@@ -245,6 +250,7 @@ TO_ENTRA_SSO_CLIENT_ID=$(yq '.entra.ssoClientId // "<ENTRA_SSO_CLIENT_ID>"' "$CO
 TO_ENTRA_READER_CLIENT_ID=$(yq '.entra.readerClientId // "<ENTRA_READER_CLIENT_ID>"' "$CONFIG")
 TO_AZURE_KEY_VAULT_URL=$(yq '.entra.vaultUrl // "<AZURE_KEY_VAULT_URL>"' "$CONFIG")
 TO_ENTRA_SECRET_NAME=$(yq '.entra.secretName // "<ENTRA_SECRET_NAME>"' "$CONFIG")
+TO_PLAYBOOK_BASE_URL=$(yq '.playbooks.baseUrl // "<PLAYBOOK_BASE_URL>"' "$CONFIG")
 TO_DATA_CLASSIFICATION=$(yq '.data.classification // ""' "$CONFIG")
 if [[ "$TO_DATA_CLASSIFICATION" != "C2" && "$TO_DATA_CLASSIFICATION" != "C3" ]]; then
   echo "ERROR: data.classification in $CONFIG must be C2 or C3, not '${TO_DATA_CLASSIFICATION}'."
@@ -308,6 +314,35 @@ set_classification_tags() {
   while IFS= read -r -d '' file; do
     if grep -q 'data:Classification=' "$file"; then
       do_sed "s|data:Classification=[A-Za-z0-9<>_-]*|data:Classification=${new}|g" "$file"
+    fi
+  done < <(find "$ENV_DIR" -name '*.yaml' \
+    -not -name 'instance-config.yaml' \
+    -not -name '.instance-applied.yaml' \
+    -print0)
+}
+
+# Point every playbook annotation at the installation's root, whatever it
+# holds now: the token on a fresh clone, a previous root, or the relative path
+# left by an empty one. The page number is kept and only the root rewritten.
+#
+# Normalised rather than diffed from the previous value, for the same reason as
+# the classification tag: the state file is git-ignored, so the old root is not
+# knowable. An empty old root is worse than unknowable — it would hand sed an
+# empty expression, which it rejects, aborting before the state is saved and
+# leaving the environment half written.
+#
+# An empty new root restores the token rather than writing a bare path, so the
+# unset state is visibly unset and can be set later.
+set_playbook_root() {
+  local new="${1:-}"
+  [[ -z "$new" ]] && new="<PLAYBOOK_BASE_URL>"
+  local esc
+  esc=$(printf '%s\n' "$new" | sed 's/[&|]/\\&/g')
+
+  while IFS= read -r -d '' file; do
+    if grep -qE '(runbook_url|playbook_url): "[^"]*/[0-9]+"' "$file"; then
+      do_sed "s|runbook_url: \"[^\"]*/\([0-9][0-9]*\)\"|runbook_url: \"${esc}/\1\"|g" "$file"
+      do_sed "s|playbook_url: \"[^\"]*/\([0-9][0-9]*\)\"|playbook_url: \"${esc}/\1\"|g" "$file"
     fi
   done < <(find "$ENV_DIR" -name '*.yaml' \
     -not -name 'instance-config.yaml' \
@@ -446,6 +481,10 @@ replace_all "$FROM_TG_HTTPS_ARN" "$TO_TG_HTTPS_ARN"
 echo "  KMS key ARN ..."
 replace_all "<KMS_KEY_ARN>" "$TO_KMS_KEY_ARN"
 replace_all "$FROM_KMS_KEY_ARN" "$TO_KMS_KEY_ARN"
+
+# 3a1. Playbook root.
+echo "  Playbook base URL ..."
+set_playbook_root "$TO_PLAYBOOK_BASE_URL"
 
 # 3a. Data classification.
 echo "  Data classification ..."

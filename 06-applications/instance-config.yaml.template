@@ -72,3 +72,11 @@ entra:
   readerClientId: ""
   vaultUrl: ""
   secretName: ""
+playbooks:
+  # Where this installation's operational playbooks live, without a trailing
+  # slash. Empty leaves the alerts without a link rather than a broken one.
+  baseUrl: ""
+data:
+  # C2 or C3, chosen when the installation is set up. C3 only where the
+  # installation may receive customer identifying data.
+  classification: "C2"

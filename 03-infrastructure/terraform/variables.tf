@@ -336,3 +336,9 @@ variable "user_path_availability_objective_percent" {
     error_message = "user_path_availability_objective_percent must be above 0 and below 100."
   }
 }
+
+variable "playbook_base_url" {
+  description = "Where this installation's operational playbooks live, without a trailing slash, for example https://wiki.example.com/wiki/spaces/OPS/pages. Empty leaves the alarms without a link rather than a broken one. The page identifiers after it are the ones Unique publishes; an installation with its own playbooks sets this only once they are mirrored."
+  type        = string
+  default     = ""
+}
