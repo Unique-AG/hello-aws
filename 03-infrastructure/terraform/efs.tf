@@ -22,8 +22,9 @@ resource "aws_efs_file_system" "docling_models" {
   performance_mode = "generalPurpose"
 
   tags = merge(module.naming.tags, {
-    Name    = "efs-${module.naming.id}-docling-models"
-    Purpose = "docling-models"
+    Name                  = "efs-${module.naming.id}-docling-models"
+    Purpose               = "docling-models"
+    "data:Classification" = var.data_classification
   })
 }
 

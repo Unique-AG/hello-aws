@@ -87,8 +87,9 @@ resource "aws_rds_cluster" "postgres" {
   engine_mode                     = "provisioned"
 
   tags = {
-    Name    = "aurora-${module.naming.id}-postgres"
-    Purpose = "postgresql-database"
+    Name                  = "aurora-${module.naming.id}-postgres"
+    Purpose               = "postgresql-database"
+    "data:Classification" = var.data_classification
   }
 }
 
