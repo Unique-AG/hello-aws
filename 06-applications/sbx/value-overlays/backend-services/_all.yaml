@@ -91,8 +91,10 @@ autoscaling:
 
 prometheus:
   defaultAlerts:
-    # Every release renders its own copy of this group: one rule duplicating
-    # the cluster-wide ArgoCDAppDegraded, and five that read Argo CD
-    # application conditions this installation does not expose as metrics.
+    # Five of this group's six rules read Argo CD application conditions that
+    # are not exposed as metrics here, so they have no series. The sixth,
+    # ArgoCDApplicationDegraded, warns on Degraded after 5 minutes; the
+    # cluster-wide rule warns on any unhealthy state after the 15 minutes the
+    # baseline asks for, and covers every application rather than these alone.
     argocd:
       enabled: false
