@@ -169,6 +169,33 @@ resource "aws_cloudwatch_composite_alarm" "alb_user_path_error_budget" {
   ])
 }
 
+# R1 (Critical) — nothing registered to serve the user path. The unhealthy
+# alarm below cannot see this: a deregistered target is not an unhealthy one,
+# so an empty group reports zero unhealthy. RequestCount is only published
+# while a group has targets, so the burn alarms go quiet too and the ratio
+# reads as healthy. Missing data is breaching here for that reason.
+resource "aws_cloudwatch_metric_alarm" "alb_no_healthy_targets" {
+  count = var.enable_ingress_nlb ? 1 : 0
+
+  alarm_name          = "${module.naming.id}-alb-no-healthy-targets"
+  comparison_operator = "LessThanThreshold"
+  evaluation_periods  = 2
+  metric_name         = "HealthyHostCount"
+  namespace           = "AWS/ApplicationELB"
+  period              = 60
+  statistic           = "Maximum"
+  threshold           = 1
+  treat_missing_data  = "breaching"
+  alarm_description   = "${local.playbook_user_path} — nothing is registered and healthy behind the internal ALB, so the user path returns 503 before a target is chosen. Independent of request volume, unlike the burn-rate alarms."
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+
+  dimensions = {
+    LoadBalancer = aws_lb.cloudfront[0].arn_suffix
+    TargetGroup  = aws_lb_target_group.ingress_nlb[0].arn_suffix
+  }
+}
+
 # R12 (Warning) — load balancer targets unhealthy.
 resource "aws_cloudwatch_metric_alarm" "alb_unhealthy_targets" {
   count = var.enable_ingress_nlb ? 1 : 0
