@@ -12,6 +12,11 @@ resources:
       fsType: ext4
       encrypted: "true"
       kmsKeyId: arn:aws:kms:us-east-1:217381566492:key/13428ba6-4203-405a-b69a-edb2124b6c21
+      # CA 4.1: the in-cluster stores on this class — Qdrant, Elasticsearch,
+      # RabbitMQ — hold customer data, and Terraform never sees their volumes.
+      # C2 is PA 4.1's baseline; an installation that may receive customer
+      # identifying data sets C3 here and in the layers' data_classification.
+      tagSpecification_1: "data:Classification=C2"
     volumeBindingMode: WaitForFirstConsumer
     allowVolumeExpansion: true
     reclaimPolicy: Delete
