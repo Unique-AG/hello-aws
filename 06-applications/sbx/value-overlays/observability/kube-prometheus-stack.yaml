@@ -261,11 +261,28 @@ defaultRules:
   # link to a playbook. It cannot be overridden from here — setting it would
   # emit the key twice in one mapping, which a parser resolves to the chart's
   # value and promtool rejects outright — so the playbook goes in beside it
-  # under the agreed second key. general and prometheus are absent: the scrape
-  # target playbook was withdrawn, so there is no page to point them at.
+  # under the agreed second key.
+  #
+  # The scrape-target page takes the groups that mean the monitoring stack has
+  # stopped seeing something: its own Alerts row names TargetDown, and a
+  # Prometheus, operator, kube-state-metrics or config-reloader failure ends
+  # the same way, with a component's metrics absent. The annotation is per
+  # group rather than per rule, so each group was checked for a rule the page
+  # would not answer: general holds only TargetDown and Watchdog, and the node
+  # network alert is in its own group, which goes to node health with the rest.
   additionalRuleGroupAnnotations:
     alertmanager:
       playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2948038677"
+    general:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+    prometheus:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+    prometheusOperator:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+    kubeStateMetrics:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
+    configReloaders:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2946629816"
     kubernetesApps:
       playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
     kubernetesResources:
@@ -277,6 +294,8 @@ defaultRules:
     kubelet:
       playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
     nodeExporterAlerting:
+      playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
+    network:
       playbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2929590317"
   disabled:
     InfoInhibitor: true
