@@ -109,9 +109,14 @@ resource "aws_cloudwatch_metric_alarm" "alb_user_path_burn" {
 
   # A rate, not a count: a busy installation and a quiet one should alarm at
   # the same quality of service.
+  # The volume gate comes first. A rate over a handful of requests is not a
+  # rate: at one request a minute a single 5xx is 20% over five minutes and
+  # 1.67% over an hour, and both clear the threshold. Below the floor the
+  # window reports zero, and a hard outage is covered by the unhealthy-target
+  # alarm and by WorkloadNoReadyReplica rather than by a ratio.
   metric_query {
     id          = "error_rate"
-    expression  = "100 * (elb5xx + target5xx) / IF(requests > 0, requests, 1)"
+    expression  = "IF(requests >= ${var.user_path_min_requests_per_window}, 100 * (elb5xx + target5xx) / requests, 0)"
     label       = "5xx as a percentage of requests over ${each.key}"
     return_data = true
   }

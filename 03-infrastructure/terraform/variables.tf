@@ -316,6 +316,17 @@ variable "data_classification" {
   }
 }
 
+variable "user_path_min_requests_per_window" {
+  description = "Requests a burn-rate window needs before its error rate is judged. One error in 139 requests already reaches the 0.72% threshold, so a floor well above that is what stops a single failure paging; the five-minute window is the binding one. A number for the on-call owners to set."
+  type        = number
+  default     = 1000
+
+  validation {
+    condition     = var.user_path_min_requests_per_window >= 1
+    error_message = "user_path_min_requests_per_window must be at least 1."
+  }
+}
+
 variable "user_path_availability_objective_percent" {
   description = "Monthly availability objective for the user path, from the Incident Response Process uptime target (OM 4.2). The error budget and the burn-rate alarm thresholds are derived from it; do not set a rate here."
   type        = number
