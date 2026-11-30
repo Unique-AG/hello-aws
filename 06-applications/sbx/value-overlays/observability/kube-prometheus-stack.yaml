@@ -387,24 +387,26 @@ additionalPrometheusRulesMap:
           # R7. Needs controller.metrics in the argo-cd values, which the chart
           # ships off; without it these series do not exist.
           - alert: ArgoCDAppOutOfSync
-            expr: argocd_app_info{sync_status!="Synced"} == 1
+            # Aggregated to the application: both statuses are labels, so a
+            # change in the other one would start the 15 minutes again.
+            expr: max by (name, namespace) (argocd_app_info{sync_status!="Synced"}) == 1
             for: 15m
             labels:
               severity: warning
               team: infra
             annotations:
               runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947514451"
-              summary: "Argo CD application {{ $labels.name }} is {{ $labels.sync_status }}"
+              summary: "Argo CD application {{ $labels.name }} is out of sync"
               description: "Application {{ $labels.name }} has been out of sync for 15 minutes; the cluster no longer matches the repository."
           - alert: ArgoCDAppDegraded
-            expr: argocd_app_info{health_status!="Healthy"} == 1
+            expr: max by (name, namespace) (argocd_app_info{health_status!="Healthy"}) == 1
             for: 15m
             labels:
               severity: warning
               team: infra
             annotations:
               runbook_url: "https://unique-ch.atlassian.net/wiki/spaces/AWS/pages/2947514451"
-              summary: "Argo CD application {{ $labels.name }} is {{ $labels.health_status }}"
+              summary: "Argo CD application {{ $labels.name }} is not healthy"
               description: "Application {{ $labels.name }} has not been healthy for 15 minutes."
       - name: rabbitmq-alerts
         rules:
