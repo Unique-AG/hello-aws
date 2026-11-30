@@ -304,3 +304,14 @@ variable "enable_connectivity_account_role" {
   type        = bool
   default     = false
 }
+
+variable "data_classification" {
+  description = "Class for stores that can hold customer data. PA 4.1 puts customer content and everything derived from it at C2, and C3 only where the installation may receive customer identifying data."
+  type        = string
+  default     = "C2"
+
+  validation {
+    condition     = contains(["C2", "C3"], var.data_classification)
+    error_message = "data_classification must be C2 or C3."
+  }
+}
