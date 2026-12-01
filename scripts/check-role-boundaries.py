@@ -71,6 +71,10 @@ def selftest() -> int:
     hidden = 'locals {\n  marker = "$${"\n}\n\n' + bad
     comment_q = 'locals {\n  marker = "${ /* " */ 1 }"\n}\n\n' + bad
     heredoc_q = 'locals {\n  marker = "${chomp(<<-DOC\n"\nDOC\n)}"\n}\n\n' + bad
+    # A declaration quoted inside a heredoc is prose. Counting it would make
+    # the reader reject valid Terraform rather than catch a mis-read.
+    heredoc_decl = ('locals {\n  example = <<-EOT\nresource "aws_iam_role" "x" {}\n'
+                    "EOT\n}\n\n") + bad
     # A heredoc whose body nests one reusing its marker is read wrongly, and
     # the mis-read masks the role after it. It must be loud, not skipped.
     masked = ('resource "aws_iam_role" "m" {\n  permissions_boundary = local.permissions_boundary\n'
@@ -89,6 +93,7 @@ def selftest() -> int:
         ("an escaped introducer does not hide a later role", [("f", hidden)], 1),
         ("a quote in an expression comment hides nothing", [("f", comment_q)], 1),
         ("a quote in an embedded heredoc hides nothing", [("f", heredoc_q)], 1),
+        ("a declaration inside a heredoc is prose, not a block", [("f", heredoc_decl)], 1),
         ("a file the reader cannot account for is reported", [("f", masked)], 1),
         ("reads every role in a file", [("f", good + "\n" + bad)], 1),
     ]

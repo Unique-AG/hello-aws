@@ -16,11 +16,12 @@ OPEN, CLOSE = "{([", "})]"
 TOP_LEVEL = re.compile(r"^(resource|data|module|locals|variable|output)\b", re.M)
 
 
-def skip_heredoc(text: str, code: list[bool], i: int) -> int:
+def skip_heredoc(text: str, code: list[bool], i: int, out: list[str] | None = None) -> int:
     """Mask a heredoc from its `<<` to past its terminator; return that index.
 
     Returns i+2 when what follows `<<` is not a heredoc opener, so the caller
-    treats it as ordinary text.
+    treats it as ordinary text. `out` blanks the body in the prose copy too, so
+    a block header quoted inside a heredoc is not counted as a declaration.
     """
     # HCL identifiers admit hyphens, so <<-ROLE-DOC ends at ROLE-DOC.
     m = re.match(r"<<-?([A-Za-z_][A-Za-z0-9_-]*)", text[i:])
@@ -35,6 +36,8 @@ def skip_heredoc(text: str, code: list[bool], i: int) -> int:
         raise ValueError(f"heredoc {m.group(1)} is never terminated")
     for j in range(i, stop.end()):
         code[j] = False
+        if out is not None:
+            out[j] = " " if text[j] != "\n" else "\n"
     return stop.end()
 
 
@@ -137,7 +140,7 @@ def lex(text: str) -> tuple[list[bool], str]:
                 i += 1
             continue
         if two == "<<":  # heredoc: body is content
-            j = skip_heredoc(text, code, i)
+            j = skip_heredoc(text, code, i, out)
             if j != i + 2:
                 i = j
                 continue
@@ -161,16 +164,19 @@ def lex(text: str) -> tuple[list[bool], str]:
         raise ValueError(f"{depth} unclosed delimiter(s); the reader lost its place")
 
     # Balance alone is not enough: a mis-read can mask a whole declaration and
-    # still balance. A top-level header is never inside a string or a comment,
-    # so one the reader cannot see is one a checker would skip.
-    declared = len(TOP_LEVEL.findall(text))
+    # still balance. A top-level header is never inside a string, so one the
+    # prose copy shows and the code view does not is one a checker would skip.
+    # Both sides exclude comments and heredoc bodies, so a header quoted inside
+    # either is counted by neither and valid Terraform is not rejected.
+    clean = "".join(out)
+    declared = len(TOP_LEVEL.findall(clean))
     visible = len(TOP_LEVEL.findall(expressions_only(text, code)))
     if declared != visible:
         raise ValueError(
             f"{declared - visible} of {declared} top-level blocks are masked; "
             "the reader lost its place"
         )
-    return code, "".join(out)
+    return code, clean
 
 
 def expressions_only(text: str, code: list[bool]) -> str:
