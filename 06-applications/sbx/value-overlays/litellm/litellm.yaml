@@ -143,18 +143,27 @@ proxy_config:
       # enough to miss that deadline is not usually quicker the second time.
       TimeoutErrorRetries: 0
 
-    # Each primary falls to the nearest peer by capability. The embedding model
-    # has no entry on purpose: it is the only one of its kind here, and a chat
-    # model would answer it with prose instead of a vector.
+    # Everything converges on one model and stops there. The graph has to be
+    # acyclic: the handler does not remember which groups a request has already
+    # tried, so a pair that fell back to each other would bounce between them
+    # until the depth limit, running its retries again at every visit and
+    # turning one model's bad minute into a long wait and a wasted quota.
+    #
+    # Astra is the end of every chain, so it has no entry of its own. A chain
+    # must end somewhere, and the end is unprotected by definition; the case
+    # where it matters — Astra and Opus failing together — is the single-Region
+    # one above, which no fallback here would have covered anyway.
+    #
+    # The embedding model has no entry either, for a different reason: it is the
+    # only one of its kind, and a chat model would answer it with prose instead
+    # of a vector.
     fallbacks:
       - anthropic-claude-opus-5-5: [openai-gpt-6-astra]
-      - openai-gpt-6-astra: [anthropic-claude-opus-5-5]
       - openai-gpt-6-sol: [openai-gpt-6-astra]
-      - openai-gpt-6-luna: [openai-gpt-6-sol]
+      - openai-gpt-6-luna: [openai-gpt-6-sol, openai-gpt-6-astra]
       - claude-opus-5-5: [gpt-6-astra]
-      - gpt-6-astra: [claude-opus-5-5]
       - gpt-6-sol: [gpt-6-astra]
-      - gpt-6-luna: [gpt-6-sol]
+      - gpt-6-luna: [gpt-6-sol, gpt-6-astra]
       - gpt-4o-2024-11-20: [openai-gpt-6-astra]
 
   general_settings:
