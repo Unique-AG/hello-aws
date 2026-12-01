@@ -11,6 +11,28 @@ import re
 OPEN, CLOSE = "{([", "})]"
 
 
+def skip_heredoc(text: str, code: list[bool], i: int) -> int:
+    """Mask a heredoc from its `<<` to past its terminator; return that index.
+
+    Returns i+2 when what follows `<<` is not a heredoc opener, so the caller
+    treats it as ordinary text.
+    """
+    # HCL identifiers admit hyphens, so <<-ROLE-DOC ends at ROLE-DOC.
+    m = re.match(r"<<-?([A-Za-z_][A-Za-z0-9_-]*)", text[i:])
+    if not m:
+        return i + 2
+    end = re.compile(r"^\s*" + re.escape(m.group(1)) + r"\s*$", re.M)
+    nl = text.find("\n", i)
+    stop = end.search(text, nl + 1) if nl != -1 else None
+    if stop is None:
+        # Masking to the end would hide every later resource, and a checker
+        # that sees nothing reports the file clean.
+        raise ValueError(f"heredoc {m.group(1)} is never terminated")
+    for j in range(i, stop.end()):
+        code[j] = False
+    return stop.end()
+
+
 def scan_template(text: str, code: list[bool], i: int) -> int:
     """Consume a quoted template from its opening quote; return the index past it.
 
@@ -44,6 +66,26 @@ def scan_template(text: str, code: list[bool], i: int) -> int:
             continue
         ch = text[i]
         if stack:
+            # An interpolation holds an expression, which may carry comments
+            # and heredocs of its own. A quote inside either is content: read
+            # as syntax it consumes the real closing quote, and everything
+            # after this string is then masked.
+            if ch == "#" or text[i : i + 2] == "//":
+                while i < n and text[i] != "\n":
+                    code[i] = False
+                    i += 1
+                continue
+            if text[i : i + 2] == "/*":
+                while i < n and text[i : i + 2] != "*/":
+                    code[i] = False
+                    i += 1
+                for _ in range(min(2, n - i)):
+                    code[i] = False
+                    i += 1
+                continue
+            if text[i : i + 2] == "<<":
+                i = skip_heredoc(text, code, i)
+                continue
             if ch == "{":  # an object expression, not the end of the template
                 stack[-1] += 1
             elif ch == "}":
@@ -90,21 +132,27 @@ def lex(text: str) -> tuple[list[bool], str]:
                 i += 1
             continue
         if two == "<<":  # heredoc: body is content
-            # HCL identifiers admit hyphens, so <<-ROLE-DOC ends at ROLE-DOC.
-            m = re.match(r"<<-?([A-Za-z_][A-Za-z0-9_-]*)", text[i:])
-            if m:
-                end = re.compile(r"^\s*" + re.escape(m.group(1)) + r"\s*$", re.M)
-                nl = text.find("\n", i)
-                stop = end.search(text, nl + 1) if nl != -1 else None
-                if stop is None:
-                    # Masking to the end would hide every later resource, and
-                    # a checker that sees nothing reports the file clean.
-                    raise ValueError(f"heredoc {m.group(1)} is never terminated")
-                for j in range(i, stop.end()):
-                    code[j] = False
-                i = stop.end()
+            j = skip_heredoc(text, code, i)
+            if j != i + 2:
+                i = j
                 continue
         i += 1
+
+    # A reader that loses its place masks structure, and a checker that sees
+    # no resources reports the file clean. Valid HCL balances; if this copy
+    # does not, say so rather than return a view with resources missing.
+    depth = 0
+    for k, ch in enumerate(text):
+        if not code[k]:
+            continue
+        if ch in OPEN:
+            depth += 1
+        elif ch in CLOSE:
+            depth -= 1
+            if depth < 0:
+                raise ValueError(f"unbalanced {ch!r} at offset {k}; the reader lost its place")
+    if depth != 0:
+        raise ValueError(f"{depth} unclosed delimiter(s); the reader lost its place")
     return code, "".join(out)
 
 

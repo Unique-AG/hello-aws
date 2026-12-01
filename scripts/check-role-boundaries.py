@@ -63,6 +63,8 @@ def selftest() -> int:
                  '  name                 = "${replace(jsonencode({ a = 1 }), \")\", \"\")}"\n'
                  "  permissions_boundary = local.permissions_boundary\n}\n")
     hidden = 'locals {\n  marker = "$${"\n}\n\n' + bad
+    comment_q = 'locals {\n  marker = "${ /* " */ 1 }"\n}\n\n' + bad
+    heredoc_q = 'locals {\n  marker = "${chomp(<<-DOC\n"\nDOC\n)}"\n}\n\n' + bad
     cases = [
         ("accepts a role that sets it", [("f", good)], 0),
         ("catches a role that does not", [("f", bad)], 1),
@@ -75,6 +77,8 @@ def selftest() -> int:
         ("$${ is literal, not an interpolation", [("f", escaped)], 0),
         ("an object inside an interpolation does not close it", [("f", objinterp)], 0),
         ("an escaped introducer does not hide a later role", [("f", hidden)], 1),
+        ("a quote in an expression comment hides nothing", [("f", comment_q)], 1),
+        ("a quote in an embedded heredoc hides nothing", [("f", heredoc_q)], 1),
         ("reads every role in a file", [("f", good + "\n" + bad)], 1),
     ]
     failed = 0
