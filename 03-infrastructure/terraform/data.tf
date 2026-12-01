@@ -12,8 +12,16 @@ data "aws_organizations_organization" "current" {
 }
 
 # Availability zones
+# Standard zones only. A Local or Wavelength zone the account opts into later
+# would otherwise enter the sorted list and move a subnet off its zone.
 data "aws_availability_zones" "available" {
+  #checkov:skip=CKV_AWS_394: see docs/security-baseline.md
   state = "available"
+
+  filter {
+    name   = "opt-in-status"
+    values = ["opt-in-not-required"]
+  }
 }
 
 

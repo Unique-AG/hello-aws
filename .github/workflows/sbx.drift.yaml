@@ -22,6 +22,11 @@ jobs:
   plan:
     name: "drift · ${{ matrix.layer }}"
     runs-on: ubuntu-latest
+    # Two runs of one layer would each read no open issue and each create one.
+    # The duplicate is never closed, and holds every later advance.
+    concurrency:
+      group: sbx-drift-${{ matrix.layer }}
+      cancel-in-progress: false
     strategy:
       # Every layer is reported, not just the first that drifts.
       fail-fast: false
@@ -128,7 +133,7 @@ jobs:
             "" \
             "The full plan is in the run log: ${RUN}" \
             "" \
-            "An advance that changes this layer is held until a pull request references this issue, adopting the difference in code or removing it. This issue closes itself when the plan is empty again.")
+            "The apply runs every layer, so any advance is held until a pull request references this issue, adopting the difference in code or removing it. This issue closes itself when the plan is empty again.")
 
           if [ -n "$existing" ]; then
             gh issue edit "$existing" --body "$body"

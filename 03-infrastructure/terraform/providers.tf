@@ -18,9 +18,11 @@ provider "aws" {
   }
 }
 
-# The Region this one recovers into (CA 16.3). Where the installation has no
-# pair this aliases the home Region, and the resources below become a second
-# declaration of what is already true rather than anything new.
+# The Region this one recovers into (CA 16.3). Unpaired, this aliases the home
+# Region and nothing is declared against it.
+#
+# Removing it is two applies: drop the resources that use it first, because
+# Terraform needs the configuration to destroy what it created.
 provider "aws" {
   alias               = "recovery"
   region              = coalesce(local.recovery_region, var.aws_region)
