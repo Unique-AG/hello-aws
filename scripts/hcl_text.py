@@ -10,6 +10,11 @@ import re
 
 OPEN, CLOSE = "{([", "})]"
 
+# A block header at column zero. Terraform files put every one there, and a
+# string or comment never starts a line that way, so the reader must see all
+# of them. Counting them is how a masked declaration is noticed.
+TOP_LEVEL = re.compile(r"^(resource|data|module|locals|variable|output)\b", re.M)
+
 
 def skip_heredoc(text: str, code: list[bool], i: int) -> int:
     """Mask a heredoc from its `<<` to past its terminator; return that index.
@@ -138,9 +143,10 @@ def lex(text: str) -> tuple[list[bool], str]:
                 continue
         i += 1
 
-    # A reader that loses its place masks structure, and a checker that sees
-    # no resources reports the file clean. Valid HCL balances; if this copy
-    # does not, say so rather than return a view with resources missing.
+    # Every defect found in this reader has had one shape: a mis-read masks
+    # text, the checker sees fewer resources, and the file passes. These two
+    # assertions are against that shape rather than against any one construct,
+    # so an unmodelled one stops CI instead of quietly narrowing the scan.
     depth = 0
     for k, ch in enumerate(text):
         if not code[k]:
@@ -153,6 +159,17 @@ def lex(text: str) -> tuple[list[bool], str]:
                 raise ValueError(f"unbalanced {ch!r} at offset {k}; the reader lost its place")
     if depth != 0:
         raise ValueError(f"{depth} unclosed delimiter(s); the reader lost its place")
+
+    # Balance alone is not enough: a mis-read can mask a whole declaration and
+    # still balance. A top-level header is never inside a string or a comment,
+    # so one the reader cannot see is one a checker would skip.
+    declared = len(TOP_LEVEL.findall(text))
+    visible = len(TOP_LEVEL.findall(expressions_only(text, code)))
+    if declared != visible:
+        raise ValueError(
+            f"{declared - visible} of {declared} top-level blocks are masked; "
+            "the reader lost its place"
+        )
     return code, "".join(out)
 
 

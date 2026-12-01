@@ -47,7 +47,11 @@ def selects_backup(tags: str) -> bool:
 def findings(files: list[tuple[str, str]], excluded: dict[str, str]) -> list[str]:
     out = []
     for name, text in files:
-        code, clean = lex(text)
+        try:
+            code, clean = lex(text)
+        except ValueError as e:
+            out.append(f"{name}: cannot be read reliably ({e})")
+            continue
         bare = expressions_only(text, code)
         for m in RESOURCE.finditer(clean):
             if not code[m.end() - 1]:

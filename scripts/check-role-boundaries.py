@@ -34,7 +34,13 @@ BOUNDARY = re.compile(r"^\s{2}permissions_boundary\s*=", re.M)
 def findings(files: list[tuple[str, str]]) -> list[str]:
     out = []
     for name, text in files:
-        code, clean = lex(text)
+        try:
+            code, clean = lex(text)
+        except ValueError as e:
+            # A file the reader cannot account for is reported, never skipped:
+            # skipping is what would let an unchecked role through.
+            out.append(f"{name}: cannot be read reliably ({e})")
+            continue
         bare = expressions_only(text, code)
         for m in RESOURCE.finditer(clean):
             if not code[m.end() - 1]:
@@ -65,6 +71,10 @@ def selftest() -> int:
     hidden = 'locals {\n  marker = "$${"\n}\n\n' + bad
     comment_q = 'locals {\n  marker = "${ /* " */ 1 }"\n}\n\n' + bad
     heredoc_q = 'locals {\n  marker = "${chomp(<<-DOC\n"\nDOC\n)}"\n}\n\n' + bad
+    # A heredoc whose body nests one reusing its marker is read wrongly, and
+    # the mis-read masks the role after it. It must be loud, not skipped.
+    masked = ('resource "aws_iam_role" "m" {\n  permissions_boundary = local.permissions_boundary\n'
+              '  description = <<-DOC\n${<<-DOC\ninner\nDOC\n}\n"\nDOC\n}\n\n') + bad
     cases = [
         ("accepts a role that sets it", [("f", good)], 0),
         ("catches a role that does not", [("f", bad)], 1),
@@ -79,6 +89,7 @@ def selftest() -> int:
         ("an escaped introducer does not hide a later role", [("f", hidden)], 1),
         ("a quote in an expression comment hides nothing", [("f", comment_q)], 1),
         ("a quote in an embedded heredoc hides nothing", [("f", heredoc_q)], 1),
+        ("a file the reader cannot account for is reported", [("f", masked)], 1),
         ("reads every role in a file", [("f", good + "\n" + bad)], 1),
     ]
     failed = 0
