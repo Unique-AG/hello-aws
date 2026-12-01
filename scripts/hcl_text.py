@@ -25,7 +25,8 @@ def lex(text: str) -> tuple[list[bool], str]:
         if c == '"':  # string: keep it, but its braces are not structure
             code[i] = False
             i += 1
-            while i < n and text[i] != '"':
+            interp = 0  # a "${...}" may hold its own quoted strings
+            while i < n:
                 if text[i] == "\\":
                     code[i] = False
                     i += 1
@@ -33,6 +34,30 @@ def lex(text: str) -> tuple[list[bool], str]:
                         code[i] = False
                         i += 1
                     continue
+                if text[i : i + 2] in ("${", "%{"):
+                    interp += 1
+                    code[i] = code[i + 1] = False
+                    i += 2
+                    continue
+                if interp and text[i] == "}":
+                    interp -= 1
+                elif interp and text[i] == '"':
+                    # Inner string: consume it whole, escapes included.
+                    code[i] = False
+                    i += 1
+                    while i < n and text[i] != '"':
+                        if text[i] == "\\":
+                            code[i] = False
+                            i += 1
+                        if i < n:
+                            code[i] = False
+                            i += 1
+                    if i < n:
+                        code[i] = False
+                        i += 1
+                    continue
+                elif not interp and text[i] == '"':
+                    break
                 code[i] = False
                 i += 1
             if i < n:
@@ -53,15 +78,19 @@ def lex(text: str) -> tuple[list[bool], str]:
                 i += 1
             continue
         if two == "<<":  # heredoc: body is content
-            m = re.match(r"<<-?([A-Za-z_][A-Za-z0-9_]*)", text[i:])
+            # HCL identifiers admit hyphens, so <<-ROLE-DOC ends at ROLE-DOC.
+            m = re.match(r"<<-?([A-Za-z_][A-Za-z0-9_-]*)", text[i:])
             if m:
                 end = re.compile(r"^\s*" + re.escape(m.group(1)) + r"\s*$", re.M)
                 nl = text.find("\n", i)
                 stop = end.search(text, nl + 1) if nl != -1 else None
-                last = stop.end() if stop else n
-                for j in range(i, last):
+                if stop is None:
+                    # Masking to the end would hide every later resource, and
+                    # a checker that sees nothing reports the file clean.
+                    raise ValueError(f"heredoc {m.group(1)} is never terminated")
+                for j in range(i, stop.end()):
                     code[j] = False
-                i = last
+                i = stop.end()
                 continue
         i += 1
     return code, "".join(out)

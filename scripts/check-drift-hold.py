@@ -109,6 +109,16 @@ def main() -> int:
 
     paths: list[str] = []
     names = [d.name for d in os.scandir(".") if d.is_dir()]
+    if deploying:
+        # A layer the advance deletes is gone from the checkout, but the apply
+        # still ran and its drift label is still there. Discovering only from
+        # the tree would drop that layer and release the hold.
+        labels = subprocess.run(
+            ["gh", "label", "list", "--json", "name", "--limit", "200"],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        names += [lab["name"].split(":", 1)[1] for lab in json.loads(labels)
+                  if lab["name"].startswith("drift:")]
     if deploying is None:
         base = os.environ["BASE_REF"]
         paths = subprocess.run(

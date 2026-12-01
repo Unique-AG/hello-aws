@@ -9,7 +9,7 @@ import re
 import sys
 from pathlib import Path
 
-from hcl_text import balanced_end, lex
+from hcl_text import balanced_end, expressions_only, lex
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -26,8 +26,8 @@ LAYERS = [
 RESOURCE = re.compile(r'^resource\s+"aws_iam_role"\s+"([A-Za-z0-9_]+)"\s*\{', re.M)
 
 # Anchored on the assignment at the block's own indent: the word inside a
-# nested policy document must not read as the argument. Comments are blanked
-# before this runs, so a commented-out assignment cannot satisfy it either.
+# nested policy document must not read as the argument. Matched against code
+# only, so neither a comment nor a heredoc body can satisfy it.
 BOUNDARY = re.compile(r"^\s{2}permissions_boundary\s*=", re.M)
 
 
@@ -35,10 +35,11 @@ def findings(files: list[tuple[str, str]]) -> list[str]:
     out = []
     for name, text in files:
         code, clean = lex(text)
+        bare = expressions_only(text, code)
         for m in RESOURCE.finditer(clean):
             if not code[m.end() - 1]:
                 continue
-            block = clean[m.start() : balanced_end(text, code, m.end() - 1)]
+            block = bare[m.start() : balanced_end(text, code, m.end() - 1)]
             if not BOUNDARY.search(block):
                 out.append(f"{name}: aws_iam_role.{m.group(1)} sets no permissions_boundary")
     return out
@@ -52,6 +53,10 @@ def selftest() -> int:
                "  permissions_boundary = local.permissions_boundary\n  */\n}\n")
     nested = 'resource "aws_iam_role" "d" {\n  name = "x"\n  inline_policy {\n    permissions_boundary = "no"\n  }\n}\n'
     braced = 'resource "aws_iam_role" "g" {\n  name                 = "}"\n  permissions_boundary = local.permissions_boundary\n}\n'
+    heredoc = ('resource "aws_iam_role" "h" {\n  description = <<-DOC\n  }\n'
+               "  permissions_boundary = local.permissions_boundary\n  DOC\n}\n")
+    interp = ('resource "aws_iam_role" "i" {\n  name                 = "${replace(var.d, \")\", \"\")}"\n'
+              "  permissions_boundary = local.permissions_boundary\n}\n")
     cases = [
         ("accepts a role that sets it", [("f", good)], 0),
         ("catches a role that does not", [("f", bad)], 1),
@@ -59,6 +64,8 @@ def selftest() -> int:
         ("a block comment is not the argument", [("f", blocked)], 1),
         ("a nested block is not the argument", [("f", nested)], 1),
         ("a brace in a string does not end the block", [("f", braced)], 0),
+        ("a heredoc body is not the argument", [("f", heredoc)], 1),
+        ("a quote inside an interpolation does not end the string", [("f", interp)], 0),
         ("reads every role in a file", [("f", good + "\n" + bad)], 1),
     ]
     failed = 0
