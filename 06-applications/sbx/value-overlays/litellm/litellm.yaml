@@ -117,6 +117,46 @@ proxy_config:
         # accepts the field in general, just not here.
         additional_drop_params: ["encoding_format"]
 
+  # One model being throttled or unavailable should cost a slower answer, not a
+  # failed one. Note the limit of this: every model below is Bedrock in a single
+  # region, so a regional outage takes them all at once and no fallback helps.
+  # What these do cover is the per-model case, which is what Bedrock quotas
+  # actually produce.
+  router_settings:
+    num_retries: 2
+    # A deployment that fails this many times in a minute is taken out of
+    # rotation, so retries stop queueing behind a model that is already down.
+    allowed_fails: 3
+    cooldown_time: 60
+
+    retry_policy:
+      # Worth retrying: the model is there and busy.
+      RateLimitErrorRetries: 2
+      InternalServerErrorRetries: 2
+      # Not worth retrying: the request is wrong, or the answer is a refusal.
+      # Retrying a content-policy refusal asks the same question again.
+      BadRequestErrorRetries: 0
+      AuthenticationErrorRetries: 0
+      ContentPolicyViolationErrorRetries: 0
+      # request_timeout is 600s. A second attempt makes the caller wait twenty
+      # minutes for an answer they asked for ten minutes ago, and a model slow
+      # enough to miss that deadline is not usually quicker the second time.
+      TimeoutErrorRetries: 0
+
+    # Each primary falls to the nearest peer by capability. The embedding model
+    # has no entry on purpose: it is the only one of its kind here, and a chat
+    # model would answer it with prose instead of a vector.
+    fallbacks:
+      - anthropic-claude-opus-5-5: [openai-gpt-6-astra]
+      - openai-gpt-6-astra: [anthropic-claude-opus-5-5]
+      - openai-gpt-6-sol: [openai-gpt-6-astra]
+      - openai-gpt-6-luna: [openai-gpt-6-sol]
+      - claude-opus-5-5: [gpt-6-astra]
+      - gpt-6-astra: [claude-opus-5-5]
+      - gpt-6-sol: [gpt-6-astra]
+      - gpt-6-luna: [gpt-6-sol]
+      - gpt-4o-2024-11-20: [openai-gpt-6-astra]
+
   general_settings:
     master_key: os.environ/PROXY_MASTER_KEY
     alerting: []
