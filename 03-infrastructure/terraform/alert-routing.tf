@@ -32,6 +32,8 @@ data "aws_iam_policy_document" "chatbot_assume" {
 # with no CloudWatch read loses the chart and the alarm history. Named actions
 # rather than Describe*/Get*/List*, which would carry every dashboard and tag.
 data "aws_iam_policy_document" "chatbot_notifications" {
+  #checkov:skip=CKV_AWS_356: see docs/security-baseline.md
+
   # Scoped "*" because both reads return nothing for a composite alarm
   # otherwise, and the alarm that notifies this channel is composite.
   statement {
