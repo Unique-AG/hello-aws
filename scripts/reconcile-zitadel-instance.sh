@@ -56,14 +56,17 @@ ZITADEL_HOST="https://${DOMAIN_IDENTITY}"
 # write can never be read as a successful one.
 api() {
   local method="$1" endpoint="$2" data="${3:-}"
+  # The authorization header arrives on stdin: an argument is readable in the
+  # process list by anyone on the host, and log masking does not cover that.
   local args=(-s --connect-timeout 10 --max-time 30 -w '\n%{http_code}'
     -X "$method" "${ZITADEL_HOST}${endpoint}"
-    -H "Authorization: Bearer ${PAT}"
+    --header @-
     -H "Content-Type: application/json")
   [ -n "$data" ] && args+=(-d "$data")
 
   local out status body
-  out=$(curl "${args[@]}") || { echo "could not reach ${ZITADEL_HOST}" >&2; return 1; }
+  out=$(printf 'Authorization: Bearer %s' "$PAT" | curl "${args[@]}") \
+    || { echo "could not reach ${ZITADEL_HOST}" >&2; return 1; }
   status=${out##*$'\n'}
   body=${out%$'\n'*}
   printf '%s' "$body"
@@ -95,7 +98,9 @@ DRIFT=0
 #######################################
 # This installation deploys the v2 login UI, so the instance should keep
 # requiring it; a false here means authorize falls back to the legacy login.
-FEATURES=$(api GET "/v2/features/instance") \
+# inheritance=true, or a value inherited from the system reads back as false
+# and the check reports drift against a setting that is in fact required.
+FEATURES=$(api GET "/v2/features/instance?inheritance=true") \
   || error "Could not read instance features (see the message above)"
 require_json "$FEATURES" "The instance features response"
 if echo "$FEATURES" | jq -e '.code' >/dev/null 2>&1; then
