@@ -74,6 +74,29 @@ resources:
 podAnnotations:
   reloader.stakater.com/auto: "true"
 
+# What the gateway waits for, and how often it tries again (CA 9.x, AWS-APP-10).
+# Kong's own defaults are 60s on each of the three and five retries, which were
+# in force here because nothing set them. These are written down so the next
+# person changes them on purpose.
+service:
+  annotations:
+    # Reaching a ClusterIP in the same cluster takes milliseconds. A minute
+    # means one unreachable upstream holds a gateway worker for a minute.
+    konghq.com/connect-timeout: "3000"
+
+    # Left at Kong's default deliberately. This is a gap between reads, not a
+    # budget for the whole response, so a streaming answer resets it with every
+    # chunk and a long model turn is unaffected. Lowering it would cut off the
+    # non-streaming calls that legitimately take tens of seconds.
+    konghq.com/read-timeout: "60000"
+    konghq.com/write-timeout: "60000"
+
+    # Kong's default is five, and a retry here is not free: the gateway cannot
+    # know whether an upstream that timed out had already accepted the request,
+    # so a replayed POST can be applied twice. One covers the case that actually
+    # happens — a pod leaving service mid-rollout — at a fifth of the exposure.
+    konghq.com/retries: "1"
+
 nodeSelector: null
 
 serviceAccount:
