@@ -6,7 +6,7 @@ resource "aws_s3_bucket" "observability" {
   bucket        = "s3-${module.naming.id}-observability-${random_string.s3_suffix.result}"
   force_destroy = var.s3_force_destroy
 
-  tags = merge(module.naming.tags, {
+  tags = merge(module.naming.tags, local.backup_tag, {
     Name                  = "s3-${module.naming.id}-observability-${random_string.s3_suffix.result}"
     Purpose               = "observability"
     "data:Classification" = var.data_classification

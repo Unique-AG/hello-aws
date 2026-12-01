@@ -86,11 +86,11 @@ resource "aws_rds_cluster" "postgres" {
   final_snapshot_identifier       = var.aurora_skip_final_snapshot ? null : "aurora-${module.naming.id}-postgres-final"
   engine_mode                     = "provisioned"
 
-  tags = {
+  tags = merge(local.backup_tag, {
     Name                  = "aurora-${module.naming.id}-postgres"
     Purpose               = "postgresql-database"
     "data:Classification" = var.data_classification
-  }
+  })
 }
 
 # Aurora PostgreSQL Cluster Instances
