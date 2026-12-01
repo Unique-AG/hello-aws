@@ -186,6 +186,22 @@ proxy_config:
       - gpt-6-luna: [gpt-6-astra]
       - gpt-4o-2024-11-20: [openai-gpt-6-astra]
 
+    # A refusal is an answer, not an outage, but the two settings above only
+    # stop it being retried. With no content_policy_fallbacks the handler falls
+    # through to the list above and asks Astra the question Opus declined.
+    #
+    # Each alias is named with nowhere to go, which raises the refusal instead.
+    # An empty list on its own would not: the library reads it with `or`, so it
+    # normalises to unset and restores the behaviour this prevents.
+    content_policy_fallbacks:
+      - anthropic-claude-opus-5-5: []
+      - openai-gpt-6-sol: []
+      - openai-gpt-6-luna: []
+      - claude-opus-5-5: []
+      - gpt-6-sol: []
+      - gpt-6-luna: []
+      - gpt-4o-2024-11-20: []
+
   general_settings:
     master_key: os.environ/PROXY_MASTER_KEY
     alerting: []

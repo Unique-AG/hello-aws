@@ -11,6 +11,8 @@ permissions:
   id-token: write
   contents: read
   pull-requests: write
+  # The hold below reads the drift issues the nightly plan opens.
+  issues: read
 
 env:
   # The AWS_REGION repository variable; unset keeps the Terraform default.
@@ -21,7 +23,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The hold on the advance's pull request can be green and stale: drift found
+  # after it ran opens an issue, and an issue opened by GITHUB_TOKEN starts no
+  # workflow. This reads the drift again at the moment of the apply.
+  hold:
+    name: "drift hold"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Standard library only, so there is nothing to install or pin.
+      - name: The check still catches what it is meant to
+        run: python3 scripts/check-drift-hold.py --selftest
+
+      - name: No layer has unadopted drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Read as data, never evaluated: an expression inlined into the shell
+          # would run whatever a commit message or pull request body contained.
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # The adoption evidence is what the push carried plus the pull
+          # request it came from, so either merge style still shows a #n.
+          case "$BEFORE" in
+            "" | 0000000000000000000000000000000000000000) range="" ;;
+            *) range="${BEFORE}..${AFTER}" ;;
+          esac
+          if [ -n "$range" ]; then
+            log=$(git log --format='%B' "$range" 2>/dev/null) || log=""
+          else
+            log=$(git log -1 --format='%B')
+          fi
+          pr=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${AFTER}/pulls" \
+                 --jq '.[].title, .[].body' 2>/dev/null || true)
+          export PR_BODY="${log}
+          ${pr}"
+          python3 scripts/check-drift-hold.py --deploying
+
   bootstrap:
+    needs: hold
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
