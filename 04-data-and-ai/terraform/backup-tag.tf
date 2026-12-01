@@ -9,6 +9,13 @@ variable "backup_frequency" {
   description = "Value of the uq-backup tag on this layer's stores of record. The estate's backup policies select on it, so the frequency is theirs to honour, not this layer's to implement. Changing it here changes which policy picks the store up."
   type        = string
   default     = "12h"
+
+  validation {
+    # A value no policy selects reads as a backed-up store and is not one, so
+    # the list is the policies', not a free-text field.
+    condition     = contains(["12h"], var.backup_frequency)
+    error_message = "backup_frequency must be a value the estate's backup policies select; today that is 12h."
+  }
 }
 
 locals {

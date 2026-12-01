@@ -17,6 +17,7 @@ on:
       - 'trivy.yaml'
       - 'scripts/check-endpoint-policies.py'
       - 'scripts/check-role-boundaries.py'
+      - 'scripts/check-backup-tags.py'
       - '04-data-and-ai/terraform/vpc-endpoints.tf'
       - '.github/workflows/**'
       - '.github/actions/**'
@@ -128,3 +129,18 @@ jobs:
 
       - name: Every role sets a permissions boundary
         run: python3 scripts/check-role-boundaries.py
+
+  backup-tags:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      # Standard library only, so there is nothing to install or pin.
+      - name: The check still catches what it is meant to
+        run: python3 scripts/check-backup-tags.py --selftest
+
+      - name: Every classified store is selectable for backup, or excluded on purpose
+        run: python3 scripts/check-backup-tags.py
