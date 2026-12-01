@@ -14,7 +14,9 @@ quotas:
     name: Interface VPC endpoints per VPC
     layers: [03-infrastructure, 04-data-and-ai]
     values: { small: 60, medium: 75, large: 100 }
-    usage_metric: { service: "EC2", resource: "InterfaceVPCEndpointsPerVPC", class: "None" }
+    # Counted per VPC, so the series carry a ResourceId and the account-wide
+    # shape matches nothing. See quota-alarms.tf.
+    usage_metric: { service: "EC2", resource: "InterfaceVPCEndpointsPerVPC", class: "None", per_resource: true }
 
   - key: vpc_nat_gateways_per_az
     service_code: vpc
@@ -38,7 +40,8 @@ quotas:
     # AWS caps rules-per-group x groups-per-interface at 1,000; quotas.tf refuses
     # a combination above it, so these two rows move together.
     values: { small: 60, medium: 90, large: 100 }
-    usage_metric: { service: "EC2", resource: "RulesPerSecurityGroup", class: "None" }
+    # Counted per security group, one series each.
+    usage_metric: { service: "EC2", resource: "RulesPerSecurityGroup", class: "None", per_resource: true }
 
   - key: ec2_elastic_ips
     service_code: ec2
