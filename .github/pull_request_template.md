@@ -24,9 +24,11 @@
 
 <!-- A revert does not reach: data a destroy removed; a KMS key already
      scheduled for deletion; a permissions boundary, because the policy denies
-     its own removal; an Aurora cluster applied with skip_final_snapshot; and
-     any dynamic RDS parameter, which takes effect with no reboot and so has no
-     window in which to notice. If the change touches one of these, say which. -->
+     its own removal; and an Aurora cluster applied with skip_final_snapshot.
+     An RDS parameter is the subtler case. The value can be put back, but a
+     dynamic one applied immediately takes effect with no reboot, and putting
+     the value back does not undo what happened while it was set. If the change
+     touches any of these, say which. -->
 
 ### Runbook
 - [ ] No registered procedure (for example docs/release-concept.md) changes how it works
