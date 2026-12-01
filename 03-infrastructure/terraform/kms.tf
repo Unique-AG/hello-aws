@@ -483,13 +483,22 @@ resource "aws_ebs_default_kms_key" "main" {
 
 # A Region is configured one at a time, and a volume restored into the
 # recovery Region would otherwise be created unencrypted — the setting here
-# says nothing about anywhere else. Where there is no pair this is the home
-# Region again and changes nothing.
+# says nothing about anywhere else.
+#
+# Only where a pair exists: unpaired, aws.recovery aliases the home Region,
+# and a second owner of that one setting disables it when either is removed.
 #
 # The key is the Region's AWS-managed one, because this account has no
 # customer managed key there; a volume is encrypted either way, and giving the
 # recovery Region its own key is a larger change than this.
 resource "aws_ebs_encryption_by_default" "recovery" {
+  count = local.recovery_region != null ? 1 : 0
+
   provider = aws.recovery
   enabled  = true
+}
+
+moved {
+  from = aws_ebs_encryption_by_default.recovery
+  to   = aws_ebs_encryption_by_default.recovery[0]
 }

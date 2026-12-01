@@ -29,20 +29,19 @@ data "aws_iam_policy_document" "chatbot_assume" {
 }
 
 # Chatbot reads the alarm behind a notification to render it, so a channel
-# with no CloudWatch read loses the chart and the alarm history.
+# with no CloudWatch read loses the chart and the alarm history. Named actions
+# rather than Describe*/Get*/List*, which would carry every dashboard and tag.
 data "aws_iam_policy_document" "chatbot_notifications" {
-  # Named rather than the documented Describe*/Get*/List*, which would also
-  # carry dashboards, insight rules and tags on every resource in the account.
+  # Scoped "*" because both reads return nothing for a composite alarm
+  # otherwise, and the alarm that notifies this channel is composite.
   statement {
-    sid    = "ReadThisInstallationsAlarms"
+    sid    = "ReadTheAlarmBehindANotification"
     effect = "Allow"
     actions = [
       "cloudwatch:DescribeAlarmHistory",
       "cloudwatch:DescribeAlarms",
     ]
-    resources = [
-      "arn:aws:cloudwatch:${data.aws_region.current.id}:${data.aws_caller_identity.current.account_id}:alarm:${module.naming.id}-*",
-    ]
+    resources = ["*"]
   }
 
   statement {

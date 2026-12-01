@@ -10,15 +10,17 @@ import re
 import sys
 from pathlib import Path
 
+from hcl_text import balanced_end, expressions_only, lex, split_top_level
+
 ROOT = Path(__file__).resolve().parent.parent
 LAYER = ROOT / "04-data-and-ai" / "terraform"
 
 RESOURCE = re.compile(r'resource\s+"([A-Za-z0-9_-]+)"\s+"([A-Za-z0-9_-]+)"\s*\{')
 # No line anchor: an inline map is the house style for short tag sets.
 CLASSIFIED = re.compile(r'"data:Classification"\s*=')
-SELECTED = re.compile(r"\blocal\.backup_tag\b")
 TAGS = re.compile(r"\btags\s*=")
-OPEN, CLOSE = "{([", "})]"
+BACKUP = "local.backup_tag"
+MERGE = re.compile(r"merge\((.*)\)", re.S)
 
 # Stores the control text excludes, with the reason it gives. A store is either
 # selected for backup or listed here; silence is what this check exists to stop.
@@ -28,93 +30,18 @@ EXCLUDED = {
 }
 
 
-def lex(text: str) -> tuple[list[bool], str]:
-    """Split HCL into structure and prose.
+def selects_backup(tags: str) -> bool:
+    """True only where the backup map is applied unconditionally.
 
-    Returns a mask that is True only where a character is structural code, and
-    a copy with comments blanked. Braces inside a string or a comment are
-    content, not structure: `Name = "}}"` must not close the block.
+    A mere mention is not selection: `false ? local.backup_tag : {}` carries
+    the reference and applies no tag. Anything this cannot read as an
+    unconditional contribution is reported rather than assumed good.
     """
-    code = [True] * len(text)
-    out = list(text)
-    i, n = 0, len(text)
-    while i < n:
-        c = text[i]
-        two = text[i : i + 2]
-        if c == '"':  # string: keep it, but its braces are not structure
-            code[i] = False
-            i += 1
-            while i < n and text[i] != '"':
-                if text[i] == "\\":
-                    code[i] = False
-                    i += 1
-                    if i < n:
-                        code[i] = False
-                        i += 1
-                    continue
-                code[i] = False
-                i += 1
-            if i < n:
-                code[i] = False
-                i += 1
-            continue
-        if c == "#" or two == "//":  # to end of line
-            while i < n and text[i] != "\n":
-                code[i], out[i] = False, " "
-                i += 1
-            continue
-        if two == "/*":
-            while i < n and text[i : i + 2] != "*/":
-                code[i], out[i] = False, (" " if text[i] != "\n" else "\n")
-                i += 1
-            for _ in range(min(2, n - i)):
-                code[i], out[i] = False, " "
-                i += 1
-            continue
-        if two == "<<":  # heredoc: body is content
-            m = re.match(r"<<-?([A-Za-z_][A-Za-z0-9_]*)", text[i:])
-            if m:
-                end = re.compile(r"^\s*" + re.escape(m.group(1)) + r"\s*$", re.M)
-                nl = text.find("\n", i)
-                stop = end.search(text, nl + 1) if nl != -1 else None
-                last = stop.end() if stop else n
-                for j in range(i, last):
-                    code[j] = False
-                i = last
-                continue
-        i += 1
-    return code, "".join(out)
-
-
-def expressions_only(text: str, code: list[bool]) -> str:
-    """The text with everything that is not code blanked.
-
-    Keys are quoted, so matching them needs the strings; references are not, so
-    matching those must not. `Note = "local.backup_tag"` is a value, not a tag.
-    """
-    return "".join(
-        c if code[i] else ("\n" if c == "\n" else " ") for i, c in enumerate(text)
-    )
-
-
-def balanced_end(text: str, code: list[bool], start: int) -> int:
-    """Index just past the expression beginning at start, ignoring non-code."""
-    depth = 0
-    i = start
-    while i < len(text):
-        if code[i]:
-            if text[i] in OPEN:
-                depth += 1
-            elif text[i] in CLOSE:
-                depth -= 1
-                if depth == 0:
-                    return i + 1
-                if depth < 0:
-                    return i
-            elif text[i] == "\n" and depth == 0 and i > start:
-                return i
-        i += 1
-    return len(text)
+    expr = " ".join(tags.split())
+    if expr == BACKUP:
+        return True
+    m = MERGE.fullmatch(expr)
+    return bool(m) and any(a == BACKUP for a in split_top_level(m.group(1)))
 
 
 def findings(files: list[tuple[str, str]], excluded: dict[str, str]) -> list[str]:
@@ -142,11 +69,12 @@ def findings(files: list[tuple[str, str]], excluded: dict[str, str]) -> list[str
                 tags = bare[m.start() + tm.end() : m.start() + stop]
             else:
                 tags = ""
-            if SELECTED.search(tags):
+            if selects_backup(tags):
                 continue
             out.append(
                 f"{name}: {address} holds classified data but carries no backup tag. "
-                f"Add local.backup_tag, or record it in EXCLUDED with the reason."
+                f"Add local.backup_tag as a direct argument of the tags merge, "
+                f"or record it in EXCLUDED with the reason."
             )
     return out
 
@@ -154,6 +82,8 @@ def findings(files: list[tuple[str, str]], excluded: dict[str, str]) -> list[str
 def selftest() -> int:
     body = '    "data:Classification" = var.data_classification\n'
     tagged = 'resource "aws_s3_bucket" "a" {\n  tags = merge(local.backup_tag, {\n' + body + "  })\n}\n"
+    among = ('resource "aws_s3_bucket" "i" {\n  tags = merge(module.naming.tags, local.backup_tag, {\n'
+             + body + "  })\n}\n")
     bare = 'resource "aws_s3_bucket" "b" {\n  tags = {\n' + body + "  }\n}\n"
     inline = 'resource "aws_s3_bucket" "d" {\n  tags = { "data:Classification" = var.x, Name = "n" }\n}\n'
     commented = ('resource "aws_s3_bucket" "e" {\n  # TODO: add local.backup_tag\n'
@@ -165,9 +95,16 @@ def selftest() -> int:
     hyphen = 'resource "aws_s3_bucket" "customer-data" {\n  tags = {\n' + body + "  }\n}\n"
     literal = ('resource "aws_s3_bucket" "h" {\n  tags = {\n'
                '    Note = "local.backup_tag"\n' + body + "  }\n}\n")
+    ternary = ('resource "aws_s3_bucket" "k" {\n  tags = merge({\n' + body
+               + "  }, false ? local.backup_tag : {})\n}\n")
+    nested = ('resource "aws_s3_bucket" "l" {\n  tags = merge(merge(local.backup_tag, {}), {\n'
+              + body + "  })\n}\n")
     cases = [
         ("accepts a classified store that is selected", tagged, {}, 0),
+        ("accepts it among other merged maps", among, {}, 0),
         ("catches a classified store that is not", bare, {}, 1),
+        ("a conditional reference is not selection", ternary, {}, 1),
+        ("an expression it cannot read is reported", nested, {}, 1),
         ("an unclassified resource is not its business", unclassified, {}, 0),
         ("an excluded store needs no tag", bare, {"aws_s3_bucket.b": "why"}, 0),
         ("sees an inline tag map", inline, {}, 1),

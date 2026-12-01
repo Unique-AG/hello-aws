@@ -9,6 +9,8 @@ import re
 import sys
 from pathlib import Path
 
+from hcl_text import balanced_end, lex
+
 ROOT = Path(__file__).resolve().parent.parent
 
 # Every layer that may declare a role. Widening this to a bare glob would pull
@@ -23,29 +25,20 @@ LAYERS = [
 
 RESOURCE = re.compile(r'^resource\s+"aws_iam_role"\s+"([A-Za-z0-9_]+)"\s*\{', re.M)
 
-# Anchored on the assignment at the block's own indent: a mention in a comment,
-# or the word inside a nested policy document, must not read as the argument.
+# Anchored on the assignment at the block's own indent: the word inside a
+# nested policy document must not read as the argument. Comments are blanked
+# before this runs, so a commented-out assignment cannot satisfy it either.
 BOUNDARY = re.compile(r"^\s{2}permissions_boundary\s*=", re.M)
-
-
-def block_at(text: str, open_brace: int) -> str:
-    """Return the resource block starting at the brace, by matching braces."""
-    depth = 0
-    for i in range(open_brace, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return text[open_brace : i + 1]
-    raise ValueError("unterminated block")
 
 
 def findings(files: list[tuple[str, str]]) -> list[str]:
     out = []
     for name, text in files:
-        for m in RESOURCE.finditer(text):
-            block = block_at(text, m.end() - 1)
+        code, clean = lex(text)
+        for m in RESOURCE.finditer(clean):
+            if not code[m.end() - 1]:
+                continue
+            block = clean[m.start() : balanced_end(text, code, m.end() - 1)]
             if not BOUNDARY.search(block):
                 out.append(f"{name}: aws_iam_role.{m.group(1)} sets no permissions_boundary")
     return out
@@ -55,12 +48,17 @@ def selftest() -> int:
     good = 'resource "aws_iam_role" "a" {\n  name                 = "x"\n  permissions_boundary = local.permissions_boundary\n}\n'
     bad = 'resource "aws_iam_role" "b" {\n  name = "x"\n}\n'
     commented = 'resource "aws_iam_role" "c" {\n  name = "x"\n  # permissions_boundary = local.permissions_boundary\n}\n'
+    blocked = ('resource "aws_iam_role" "e" {\n  name = "x"\n  /*\n'
+               "  permissions_boundary = local.permissions_boundary\n  */\n}\n")
     nested = 'resource "aws_iam_role" "d" {\n  name = "x"\n  inline_policy {\n    permissions_boundary = "no"\n  }\n}\n'
+    braced = 'resource "aws_iam_role" "g" {\n  name                 = "}"\n  permissions_boundary = local.permissions_boundary\n}\n'
     cases = [
         ("accepts a role that sets it", [("f", good)], 0),
         ("catches a role that does not", [("f", bad)], 1),
-        ("a comment is not the argument", [("f", commented)], 1),
+        ("a line comment is not the argument", [("f", commented)], 1),
+        ("a block comment is not the argument", [("f", blocked)], 1),
         ("a nested block is not the argument", [("f", nested)], 1),
+        ("a brace in a string does not end the block", [("f", braced)], 0),
         ("reads every role in a file", [("f", good + "\n" + bad)], 1),
     ]
     failed = 0
