@@ -27,6 +27,7 @@ MERGE = re.compile(r"merge\((.*)\)", re.S)
 EXCLUDED = {
     "aws_s3_bucket.observability": "telemetry, which the control text excludes from backup",
     "aws_elasticache_replication_group.redis": "a cache, rebuilt rather than restored",
+    "aws_cloudwatch_log_group.aurora_postgresql": "a log group, which AWS Backup has no resource type for; retention and the CMK are what protect it",
 }
 
 

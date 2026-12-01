@@ -112,3 +112,29 @@ resource "aws_rds_cluster_instance" "postgres" {
     Purpose = "postgresql-instance"
   }
 }
+
+# RDS creates this group itself the first time the cluster exports a log, with
+# no retention and no key — the logs then sit unencrypted and never expire.
+# Declaring it means the cluster writes into a group this layer owns.
+resource "aws_cloudwatch_log_group" "aurora_postgresql" {
+  name              = "/aws/rds/cluster/aurora-${module.naming.id}-postgres/postgresql"
+  retention_in_days = max(var.cloudwatch_log_retention_days, 365)
+  kms_key_id        = local.infrastructure.kms_key_cloudwatch_logs_arn
+
+  tags = {
+    Name                  = "log-${module.naming.id}-aurora-postgresql"
+    Purpose               = "aurora-postgresql-logs"
+    "data:Classification" = var.data_classification
+  }
+}
+
+# An installation that exported a log before this existed already has the
+# group, and creating it again would fail. Adopting it keeps those logs. A
+# fresh installation has nothing to adopt, so the import must not be attempted
+# there: importing a object that is not there is an error, not a no-op.
+import {
+  for_each = var.adopt_existing_aurora_log_group ? toset(["adopt"]) : toset([])
+
+  to = aws_cloudwatch_log_group.aurora_postgresql
+  id = "/aws/rds/cluster/aurora-${module.naming.id}-postgres/postgresql"
+}
