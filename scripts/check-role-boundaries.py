@@ -57,6 +57,12 @@ def selftest() -> int:
                "  permissions_boundary = local.permissions_boundary\n  DOC\n}\n")
     interp = ('resource "aws_iam_role" "i" {\n  name                 = "${replace(var.d, \")\", \"\")}"\n'
               "  permissions_boundary = local.permissions_boundary\n}\n")
+    escaped = ('resource "aws_iam_role" "j" {\n  name                 = "$${literal}"\n'
+               "  permissions_boundary = local.permissions_boundary\n}\n")
+    objinterp = ('resource "aws_iam_role" "k" {\n'
+                 '  name                 = "${replace(jsonencode({ a = 1 }), \")\", \"\")}"\n'
+                 "  permissions_boundary = local.permissions_boundary\n}\n")
+    hidden = 'locals {\n  marker = "$${"\n}\n\n' + bad
     cases = [
         ("accepts a role that sets it", [("f", good)], 0),
         ("catches a role that does not", [("f", bad)], 1),
@@ -66,6 +72,9 @@ def selftest() -> int:
         ("a brace in a string does not end the block", [("f", braced)], 0),
         ("a heredoc body is not the argument", [("f", heredoc)], 1),
         ("a quote inside an interpolation does not end the string", [("f", interp)], 0),
+        ("$${ is literal, not an interpolation", [("f", escaped)], 0),
+        ("an object inside an interpolation does not close it", [("f", objinterp)], 0),
+        ("an escaped introducer does not hide a later role", [("f", hidden)], 1),
         ("reads every role in a file", [("f", good + "\n" + bad)], 1),
     ]
     failed = 0

@@ -11,6 +11,57 @@ import re
 OPEN, CLOSE = "{([", "})]"
 
 
+def scan_template(text: str, code: list[bool], i: int) -> int:
+    """Consume a quoted template from its opening quote; return the index past it.
+
+    A template is not just "the text between two quotes". `"${f(")")}"` holds a
+    quoted string inside an interpolation, `$${` is literal and introduces
+    nothing, and an object expression's braces do not close the interpolation
+    around them. Reading any of those wrongly ends the string early, and
+    whatever follows is then mistaken for structure.
+    """
+    n = len(text)
+    code[i] = False
+    i += 1
+    stack: list[int] = []  # one entry per open interpolation: its object depth
+    while i < n:
+        if text[i] == "\\":  # escape: the next character is content too
+            code[i] = False
+            i += 1
+            if i < n:
+                code[i] = False
+                i += 1
+            continue
+        if text[i : i + 3] in ("$${", "%%{"):  # escaped, so literal text
+            for _ in range(3):
+                code[i] = False
+                i += 1
+            continue
+        if text[i : i + 2] in ("${", "%{"):
+            stack.append(0)
+            code[i] = code[i + 1] = False
+            i += 2
+            continue
+        ch = text[i]
+        if stack:
+            if ch == "{":  # an object expression, not the end of the template
+                stack[-1] += 1
+            elif ch == "}":
+                if stack[-1]:
+                    stack[-1] -= 1
+                else:
+                    stack.pop()
+            elif ch == '"':
+                i = scan_template(text, code, i)
+                continue
+        elif ch == '"':
+            code[i] = False
+            return i + 1
+        code[i] = False
+        i += 1
+    return i
+
+
 def lex(text: str) -> tuple[list[bool], str]:
     """Return a mask that is True only on structural code, and a copy with
     comments blanked. Braces inside a string or a comment are content, not
@@ -22,47 +73,8 @@ def lex(text: str) -> tuple[list[bool], str]:
     while i < n:
         c = text[i]
         two = text[i : i + 2]
-        if c == '"':  # string: keep it, but its braces are not structure
-            code[i] = False
-            i += 1
-            interp = 0  # a "${...}" may hold its own quoted strings
-            while i < n:
-                if text[i] == "\\":
-                    code[i] = False
-                    i += 1
-                    if i < n:
-                        code[i] = False
-                        i += 1
-                    continue
-                if text[i : i + 2] in ("${", "%{"):
-                    interp += 1
-                    code[i] = code[i + 1] = False
-                    i += 2
-                    continue
-                if interp and text[i] == "}":
-                    interp -= 1
-                elif interp and text[i] == '"':
-                    # Inner string: consume it whole, escapes included.
-                    code[i] = False
-                    i += 1
-                    while i < n and text[i] != '"':
-                        if text[i] == "\\":
-                            code[i] = False
-                            i += 1
-                        if i < n:
-                            code[i] = False
-                            i += 1
-                    if i < n:
-                        code[i] = False
-                        i += 1
-                    continue
-                elif not interp and text[i] == '"':
-                    break
-                code[i] = False
-                i += 1
-            if i < n:
-                code[i] = False
-                i += 1
+        if c == '"':
+            i = scan_template(text, code, i)
             continue
         if c == "#" or two == "//":  # to end of line
             while i < n and text[i] != "\n":
