@@ -342,3 +342,26 @@ variable "playbook_base_url" {
   type        = string
   default     = ""
 }
+
+variable "quota_usage_alarm_percent" {
+  description = "Percentage of an account quota at which its usage alarm fires. Requesting an increase takes days, so this is set to leave room rather than to report the breach."
+  type        = number
+  default     = 80
+
+  validation {
+    condition     = var.quota_usage_alarm_percent > 0 && var.quota_usage_alarm_percent < 100
+    error_message = "quota_usage_alarm_percent must be above 0 and below 100."
+  }
+}
+
+variable "slack_workspace_id" {
+  description = "Slack workspace that AWS Chatbot is authorised against, the team id beginning with T. It only exists after someone completes the OAuth flow once in the Chatbot console, so it cannot be derived. Empty leaves alerts unrouted."
+  type        = string
+  default     = ""
+}
+
+variable "slack_alert_channel_id" {
+  description = "Slack channel that receives the alerts, the id at the end of the channel's link. Empty leaves alerts unrouted."
+  type        = string
+  default     = ""
+}

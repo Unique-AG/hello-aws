@@ -62,3 +62,45 @@ resources:
       latency_metrics: true
       bandwidth_metrics: true
       upstream_health_metrics: false
+
+  # Request throttling (CA 9.x, AWS-APP-17/APP-19).
+  #
+  # Keyed by service, not by caller, and that is a deliberate limit rather than
+  # an oversight: the path is CloudFront, ALB, NLB, Kong, and Kong is not
+  # configured to trust a forwarded-for header, so every request arrives from
+  # the load balancer. Limiting by IP would put the whole installation in one
+  # bucket and return 429 to everyone at once. What this does is cap what any
+  # one upstream can be asked to serve, which protects the service from a
+  # runaway client without pretending to tell clients apart.
+  #
+  # Per-caller limits need KONG_TRUSTED_IPS and KONG_REAL_IP_HEADER set first,
+  # or a consumer from the JWT plugin to key on. Either is a separate change.
+  #
+  # policy: local keeps the count in each proxy pod, so with two replicas the
+  # real ceiling is twice the number below and a caller may see it sooner on
+  # one pod than the other. Sharing the count needs Redis, which would make
+  # throttling depend on a store that can itself fail.
+  - apiVersion: configuration.konghq.com/v1
+    kind: KongClusterPlugin
+    metadata:
+      name: unique-rate-limit-default
+      annotations:
+        kubernetes.io/ingress.class: kong
+      labels:
+        global: "true"
+    plugin: rate-limiting
+    config:
+      # PROPOSED, NOT AGREED. Measured peak at the load balancer over 24 hours
+      # was 342 requests a minute against a median of 0, so 3000 is roughly
+      # nine times the busiest minute this installation has had — high enough
+      # not to touch real use, low enough to stop a loop. A production
+      # installation needs its own figure before this means anything.
+      minute: 3000
+      hour: 60000
+      policy: local
+      limit_by: service
+      # If the counter cannot be read, serve the request. A throttle that fails
+      # closed turns its own fault into an outage.
+      fault_tolerant: true
+      hide_client_headers: false
+      error_message: "Too many requests to this service. Retry shortly."

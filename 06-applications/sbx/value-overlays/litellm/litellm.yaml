@@ -117,6 +117,91 @@ proxy_config:
         # accepts the field in general, just not here.
         additional_drop_params: ["encoding_format"]
 
+  # One model being throttled or unavailable should cost a slower answer, not a
+  # failed one. Note the limit of this: every model below is Bedrock in a single
+  # region, so a regional outage takes them all at once and no fallback helps.
+  # What these do cover is the per-model case, which is what Bedrock quotas
+  # actually produce.
+  router_settings:
+    num_retries: 2
+
+    # Two, not three, and the difference is not the count. The library treats a
+    # value equal to its own default — which is 3 — as "unset", and then picks
+    # failure-rate logic instead of counting. That logic exempts single-
+    # deployment groups, which every model here is, leaving one path that needs
+    # a thousand requests in a minute before it will cool anything down. Any
+    # value but 3 selects the counting policy, which cools down after more than
+    # allowed_fails failures in a minute: so 2 gives the third failure the
+    # effect that 3 silently did not.
+    allowed_fails: 2
+    cooldown_time: 60
+
+    retry_policy:
+      # Worth retrying: the model is there and busy.
+      RateLimitErrorRetries: 2
+      InternalServerErrorRetries: 2
+      # Not worth retrying: the request is wrong, or the answer is a refusal.
+      # Retrying a content-policy refusal asks the same question again.
+      BadRequestErrorRetries: 0
+      AuthenticationErrorRetries: 0
+      ContentPolicyViolationErrorRetries: 0
+      # request_timeout is 600s. A second attempt makes the caller wait twenty
+      # minutes for an answer they asked for ten minutes ago, and a model slow
+      # enough to miss that deadline is not usually quicker the second time.
+      TimeoutErrorRetries: 0
+
+    # One hop, to one destination, for every model. Astra is the end of every
+    # chain and has no entry of its own.
+    #
+    # The depth is the point. A fallback is not free: the router starts the
+    # whole request_timeout again for each attempt and never subtracts the time
+    # already spent, so every hop multiplies the longest a caller can wait.
+    # One hop is the fewest that still degrades. A second would add 600s again,
+    # which is why Luna goes straight to Astra rather than through Sol, and why
+    # no list has a second entry: the handler walks a nested fallback before
+    # continuing the parent list, so [sol, astra] would reach Astra twice.
+    #
+    # What that bounds, and what it does not. A timeout is not retried, so the
+    # timeout path is two attempts, 1200s. A server error or a rate limit is
+    # retried twice, so that path is three attempts on the primary and then the
+    # fallback — 2400s at least, and more if the fallback retries too. Depth is
+    # the only multiplier this file can shorten; the other is request_timeout
+    # itself, and how long one completion may legitimately take is a question
+    # about the product, not about the gateway.
+    #
+    # The graph must also stay acyclic. The handler does not remember which
+    # groups a request has already tried, so two models falling back to each
+    # other would bounce until the depth limit, running the retry policy again
+    # at every visit.
+    #
+    # The embedding model has no entry, for a different reason: it is the only
+    # one of its kind, and a chat model would answer it with prose instead of a
+    # vector.
+    fallbacks:
+      - anthropic-claude-opus-5-5: [openai-gpt-6-astra]
+      - openai-gpt-6-sol: [openai-gpt-6-astra]
+      - openai-gpt-6-luna: [openai-gpt-6-astra]
+      - claude-opus-5-5: [gpt-6-astra]
+      - gpt-6-sol: [gpt-6-astra]
+      - gpt-6-luna: [gpt-6-astra]
+      - gpt-4o-2024-11-20: [openai-gpt-6-astra]
+
+    # A refusal is an answer, not an outage, but the two settings above only
+    # stop it being retried. With no content_policy_fallbacks the handler falls
+    # through to the list above and asks Astra the question Opus declined.
+    #
+    # Each alias is named with nowhere to go, which raises the refusal instead.
+    # An empty list on its own would not: the library reads it with `or`, so it
+    # normalises to unset and restores the behaviour this prevents.
+    content_policy_fallbacks:
+      - anthropic-claude-opus-5-5: []
+      - openai-gpt-6-sol: []
+      - openai-gpt-6-luna: []
+      - claude-opus-5-5: []
+      - gpt-6-sol: []
+      - gpt-6-luna: []
+      - gpt-4o-2024-11-20: []
+
   general_settings:
     master_key: os.environ/PROXY_MASTER_KEY
     alerting: []

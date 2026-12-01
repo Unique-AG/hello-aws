@@ -29,10 +29,11 @@ data "aws_iam_policy_document" "fargate_pod_execution_assume" {
 }
 
 resource "aws_iam_role" "fargate_pod_execution" {
-  count              = local.fargate_count
-  name               = "${module.naming.id}-fargate-pod-execution"
-  assume_role_policy = data.aws_iam_policy_document.fargate_pod_execution_assume[0].json
-  tags               = merge(module.naming.tags, { Name = "role-${module.naming.id}-fargate-pod-execution" })
+  count                = local.fargate_count
+  name                 = "${module.naming.id}-fargate-pod-execution"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.fargate_pod_execution_assume[0].json
+  tags                 = merge(module.naming.tags, { Name = "role-${module.naming.id}-fargate-pod-execution" })
 }
 
 resource "aws_iam_role_policy_attachment" "fargate_pod_execution" {

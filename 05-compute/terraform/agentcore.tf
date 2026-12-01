@@ -54,8 +54,10 @@ data "aws_iam_policy_document" "agentcore_gateway_assume" {
 resource "aws_iam_role" "agentcore_gateway" {
   count = var.enable_agentcore_gateway ? 1 : 0
 
-  name               = "${module.naming.id}-agentcore-gateway"
-  assume_role_policy = data.aws_iam_policy_document.agentcore_gateway_assume.json
+  name = "${module.naming.id}-agentcore-gateway"
+
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.agentcore_gateway_assume.json
 
   tags = {
     Name = "${module.naming.id}-agentcore-gateway"

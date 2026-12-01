@@ -24,10 +24,11 @@ data "aws_iam_policy_document" "podvm_assume" {
 }
 
 resource "aws_iam_role" "podvm" {
-  count              = local.podvm_count
-  name               = "${module.naming.id}-podvm"
-  assume_role_policy = data.aws_iam_policy_document.podvm_assume[0].json
-  tags               = merge(module.naming.tags, { Name = "role-${module.naming.id}-podvm" })
+  count                = local.podvm_count
+  name                 = "${module.naming.id}-podvm"
+  permissions_boundary = local.permissions_boundary
+  assume_role_policy   = data.aws_iam_policy_document.podvm_assume[0].json
+  tags                 = merge(module.naming.tags, { Name = "role-${module.naming.id}-podvm" })
 }
 
 # Deliberately no policies: the guest pulls with the auth.json cloud-api-adaptor
@@ -53,6 +54,13 @@ resource "aws_launch_template" "podvm" {
   # The adaptor references the template by name, which resolves to the default
   # version; without this an AMI change would be created but never launched.
   update_default_version = true
+
+  lifecycle {
+    precondition {
+      condition     = data.aws_ec2_instance_type.governed[var.podvm_instance_type].encryption_in_transit_supported
+      error_message = "podvm_instance_type cannot encrypt traffic to another instance, and a sandbox VM's traffic crosses the VXLAN tunnel to its worker node. See instance-encryption.tf."
+    }
+  }
 
   iam_instance_profile {
     arn = aws_iam_instance_profile.podvm[0].arn

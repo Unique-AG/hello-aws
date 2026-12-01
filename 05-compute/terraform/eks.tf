@@ -8,7 +8,8 @@
 
 # EKS Cluster IAM Role
 resource "aws_iam_role" "eks_cluster" {
-  name = "${module.naming.id}-eks-cluster-role"
+  name                 = "${module.naming.id}-eks-cluster-role"
+  permissions_boundary = local.permissions_boundary
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -356,7 +357,8 @@ resource "aws_security_group_rule" "eks_nodes_from_cluster" {
 
 # EKS Node Group IAM Role
 resource "aws_iam_role" "eks_node_group" {
-  name = "${module.naming.id}-eks-node-group-role"
+  name                 = "${module.naming.id}-eks-node-group-role"
+  permissions_boundary = local.permissions_boundary
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -596,6 +598,18 @@ resource "aws_eks_node_group" "pool" {
 
   update_config {
     max_unavailable = each.value.max_unavailable
+  }
+
+  lifecycle {
+    precondition {
+      # An empty list is not a vacuous pass: the provider then omits the
+      # field and EKS falls back to t3.medium, which cannot encrypt.
+      condition = length(each.value.instance_types) > 0 && alltrue([
+        for t in each.value.instance_types :
+        data.aws_ec2_instance_type.governed[t].encryption_in_transit_supported
+      ])
+      error_message = "Node pool ${each.key} must name at least one instance type, and every one of them must encrypt traffic to another instance. See instance-encryption.tf: the capability is per type, so check the candidate with describe-instance-types rather than reading the generation."
+    }
   }
 
   labels = each.value.labels

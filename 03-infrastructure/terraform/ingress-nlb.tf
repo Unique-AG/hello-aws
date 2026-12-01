@@ -82,6 +82,7 @@ resource "aws_vpc_security_group_egress_rule" "ingress_nlb_to_pods" {
 resource "aws_lb" "ingress_nlb" {
   #checkov:skip=CKV_AWS_91: see docs/security-baseline.md
   #checkov:skip=CKV_AWS_150: see docs/security-baseline.md
+  #checkov:skip=CKV2_AWS_20: see docs/security-baseline.md
   count = var.enable_ingress_nlb ? 1 : 0
 
   name               = "${module.naming.id_short}-ingress-nlb"

@@ -11,6 +11,8 @@ permissions:
   id-token: write
   contents: read
   pull-requests: write
+  # The hold below reads the drift issues the nightly plan opens.
+  issues: read
 
 env:
   # The AWS_REGION repository variable; unset keeps the Terraform default.
@@ -21,7 +23,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The hold on the advance's pull request can be green and stale: drift found
+  # after it ran opens an issue, and an issue opened by GITHUB_TOKEN starts no
+  # workflow. This reads the drift again at the moment of the apply.
+  hold:
+    name: "drift hold"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Standard library only, so there is nothing to install or pin.
+      - name: The check still catches what it is meant to
+        run: python3 scripts/check-drift-hold.py --selftest
+
+      - name: No layer has unadopted drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Read as data, never evaluated: an expression inlined into the shell
+          # would run whatever a commit message or pull request body contained.
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # The adoption evidence is what the push carried plus the pull
+          # request it came from, so either merge style still shows a #n.
+          case "$BEFORE" in
+            "" | 0000000000000000000000000000000000000000) range="" ;;
+            *) range="${BEFORE}..${AFTER}" ;;
+          esac
+          if [ -n "$range" ]; then
+            log=$(git log --format='%B' "$range" 2>/dev/null) || log=""
+          else
+            log=$(git log -1 --format='%B')
+          fi
+          pr=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${AFTER}/pulls" \
+                 --jq '.[].title, .[].body' 2>/dev/null || true)
+          export PR_BODY="${log}
+          ${pr}"
+          python3 scripts/check-drift-hold.py --deploying
+
   bootstrap:
+    needs: hold
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -201,3 +247,68 @@ jobs:
       id-token: write
     uses: ./.github/workflows/e2e-smoke.yaml
     secrets: inherit
+
+  # DLV-14 asks for a plan after each apply as well as daily, so an apply that
+  # did not converge is visible now rather than at 03:17. It reports only: the
+  # apply has already happened, and failing the deploy over it would say the
+  # deploy failed when what happened is that it did not fully take.
+  post-apply-plan:
+    name: "post-apply plan · ${{ matrix.layer }}"
+    needs: [compute, smoke]
+    # The apply happened whatever the suite did, so this still runs when smoke
+    # fails — a non-empty plan is often the reason it failed.
+    if: ${{ always() && needs.compute.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        layer:
+          - 01-bootstrap
+          - 02-governance
+          - 03-infrastructure
+          - 04-data-and-ai
+          - 05-compute
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+      - name: Derive semantic_version from git
+        run: |
+          VERSION=$(git describe --tags --exact-match 2>/dev/null || echo "0.0.0")
+          echo "TF_VAR_semantic_version=${VERSION}" >> "$GITHUB_ENV"
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: "1.14.0"
+          terraform_wrapper: false
+      - name: Plan again
+        working-directory: ${{ matrix.layer }}/terraform
+        env:
+          LAYER: ${{ matrix.layer }}
+        # -lock=false for the same reason the drift job uses it: a reporting
+        # plan must never hold the state lock against a real apply.
+        run: |
+          # Actions runs this under errexit, which set -uo does not clear. A
+          # non-empty plan exits 2, so a bare call would end the step before
+          # the warning — failing the deploy on the one outcome worth reporting.
+          set -uo pipefail
+          if ! terraform init -input=false -backend-config=environments/sbx/backend-config.hcl; then
+            echo "::warning title=${LAYER}::could not initialise, so convergence is unknown"
+            exit 0
+          fi
+          rc=0
+          terraform plan -input=false -lock=false -no-color -detailed-exitcode \
+            -var-file=../../common.auto.tfvars \
+            -var-file=environments/sbx/00-config.auto.tfvars > plan.txt 2>&1 || rc=$?
+          case "$rc" in
+            0) echo "::notice title=${LAYER}::converged — the plan is empty" ;;
+            2) echo "::warning title=${LAYER}::did not converge — the apply left a non-empty plan"
+               grep -E '^  # ' plan.txt | sed 's/^  # //' | head -40 || true ;;
+            *) echo "::warning title=${LAYER}::the plan could not be read"
+               tail -20 plan.txt || true ;;
+          esac
+          exit 0
