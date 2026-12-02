@@ -77,8 +77,9 @@ resource "aws_cloudwatch_metric_alarm" "kms_grants_per_key" {
   }
 }
 
-# The quota behind each per-resource alarm. SERVICE_QUOTA() cannot be used with
-# a search, so the figure is resolved at plan time, as the per-key alarm does.
+# The quota behind each per-resource alarm. SERVICE_QUOTA() cannot be used in a
+# Metrics Insights query, so the figure is resolved at plan time, as the per-key
+# alarm does.
 data "aws_servicequotas_service_quota" "per_resource" {
   for_each = local.quotas_per_resource
 
@@ -87,8 +88,8 @@ data "aws_servicequotas_service_quota" "per_resource" {
 }
 
 # One alarm per quota, watching the worst resource rather than one of them.
-# A search returns a series per resource; MAX collapses them, so a new security
-# group is covered the moment it exists and a deleted one stops counting.
+# A Metrics Insights query covers every matching series, including ones created
+# later; an alarm cannot use SEARCH, which returns one series per resource.
 resource "aws_cloudwatch_metric_alarm" "quota_usage_per_resource" {
   for_each = local.quotas_per_resource
 
@@ -104,8 +105,9 @@ resource "aws_cloudwatch_metric_alarm" "quota_usage_per_resource" {
   metric_query {
     id          = "worst"
     label       = "${each.value.name}, highest of any one resource"
+    period      = 300
     return_data = true
-    expression  = "MAX(SEARCH('{AWS/Usage,Class,Resource,ResourceId,Service,Type} MetricName=\"ResourceCount\" Service=\"${each.value.usage_metric.service}\" Resource=\"${each.value.usage_metric.resource}\"', 'Maximum', 300))"
+    expression  = "SELECT MAX(ResourceCount) FROM \"AWS/Usage\" WHERE Service = '${each.value.usage_metric.service}' AND Resource = '${each.value.usage_metric.resource}' AND Class = '${each.value.usage_metric.class}' AND Type = 'Resource'"
   }
 }
 
