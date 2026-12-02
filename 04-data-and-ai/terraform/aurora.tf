@@ -91,6 +91,10 @@ resource "aws_rds_cluster" "postgres" {
     Purpose               = "postgresql-database"
     "data:Classification" = var.data_classification
   })
+
+  # Nothing else orders these two, and RDS creating the group first would fail
+  # the apply with a group that already exists.
+  depends_on = [aws_cloudwatch_log_group.aurora_postgresql]
 }
 
 # Aurora PostgreSQL Cluster Instances
@@ -121,6 +125,10 @@ resource "aws_cloudwatch_log_group" "aurora_postgresql" {
   retention_in_days = max(var.cloudwatch_log_retention_days, 365)
   kms_key_id        = local.infrastructure.kms_key_cloudwatch_logs_arn
 
+  # Dropping this resource should hand the group back, not delete the database's
+  # logs; its own retention still expires them.
+  skip_destroy = true
+
   tags = {
     Name                  = "log-${module.naming.id}-aurora-postgresql"
     Purpose               = "aurora-postgresql-logs"
@@ -131,7 +139,7 @@ resource "aws_cloudwatch_log_group" "aurora_postgresql" {
 # An installation that exported a log before this existed already has the
 # group, and creating it again would fail. Adopting it keeps those logs. A
 # fresh installation has nothing to adopt, so the import must not be attempted
-# there: importing a object that is not there is an error, not a no-op.
+# there: importing an object that is not there is an error, not a no-op.
 import {
   for_each = var.adopt_existing_aurora_log_group ? toset(["adopt"]) : toset([])
 
