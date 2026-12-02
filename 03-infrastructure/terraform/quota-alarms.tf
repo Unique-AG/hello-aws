@@ -15,7 +15,17 @@ locals {
 
   quotas_with_usage = {
     for q in local.quota_list.quotas : q.key => q
-    if try(q.usage_metric, null) != null && try(q.usage_metric.per_key, false) == false
+    if try(q.usage_metric, null) != null
+    && try(q.usage_metric.per_key, false) == false
+    && try(q.usage_metric.per_resource, false) == false
+  }
+
+  # Counted against each resource, not the account. Those series carry a
+  # ResourceId dimension, and CloudWatch matches a metric on its exact set, so
+  # the account-wide shape below matches nothing and reads a flat zero.
+  quotas_per_resource = {
+    for q in local.quota_list.quotas : q.key => q
+    if try(q.usage_metric.per_resource, false)
   }
 
   # The one quota counted per resource rather than per account.
@@ -65,6 +75,46 @@ resource "aws_cloudwatch_metric_alarm" "kms_grants_per_key" {
     Type       = "Resource"
     ResourceId = each.value
   }
+}
+
+# The quota behind each per-resource alarm. SERVICE_QUOTA() cannot be used in a
+# Metrics Insights query, so the figure is resolved at plan time, as the per-key
+# alarm does.
+data "aws_servicequotas_service_quota" "per_resource" {
+  for_each = local.quotas_per_resource
+
+  service_code = each.value.service_code
+  quota_code   = each.value.quota_code
+}
+
+# One alarm per quota, watching the worst resource rather than one of them.
+# A Metrics Insights query covers every matching series, including ones created
+# later; an alarm cannot use SEARCH, which returns one series per resource.
+resource "aws_cloudwatch_metric_alarm" "quota_usage_per_resource" {
+  for_each = local.quotas_per_resource
+
+  alarm_name          = "${module.naming.id}-quota-${each.key}"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 1
+  threshold           = floor(data.aws_servicequotas_service_quota.per_resource[each.key].value * var.quota_usage_alarm_percent / 100)
+  treat_missing_data  = "notBreaching"
+  alarm_description   = "${local.playbook_quotas}The ${each.value.name} quota is counted against each resource, and one of them has reached ${var.quota_usage_alarm_percent}% of it. The alarm follows whichever is worst, so the resource to look at is the one nearest the limit, not the account total. The threshold is fixed at apply time, so a granted increase only moves it on the next run."
+  alarm_actions       = [aws_sns_topic.alerts.arn]
+  ok_actions          = [aws_sns_topic.alerts.arn]
+
+  metric_query {
+    id          = "worst"
+    label       = "${each.value.name}, highest of any one resource"
+    period      = 300
+    return_data = true
+    expression  = "SELECT MAX(ResourceCount) FROM \"AWS/Usage\" WHERE Service = '${each.value.usage_metric.service}' AND Resource = '${each.value.usage_metric.resource}' AND Class = '${each.value.usage_metric.class}' AND Type = 'Resource'"
+  }
+}
+
+# Same alarm name, so the one already deployed is renamed rather than replaced.
+moved {
+  from = aws_cloudwatch_metric_alarm.quota_usage["vpc_interface_endpoints"]
+  to   = aws_cloudwatch_metric_alarm.quota_usage_per_resource["vpc_interface_endpoints"]
 }
 
 resource "aws_cloudwatch_metric_alarm" "quota_usage" {
