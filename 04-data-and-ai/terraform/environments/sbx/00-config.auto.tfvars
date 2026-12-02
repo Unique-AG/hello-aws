@@ -33,3 +33,8 @@ enable_s3_vpc_only_policy = false
 # VPC Endpoints
 enable_aurora_endpoint      = true
 enable_elasticache_endpoint = true
+
+# This installation exported Postgres logs before Terraform declared the group,
+# so the existing one is adopted rather than recreated. A fresh install leaves
+# this false: there would be nothing to import and the attempt would fail.
+adopt_existing_aurora_log_group = true
