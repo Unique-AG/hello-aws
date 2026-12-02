@@ -539,3 +539,9 @@ variable "playbook_base_url" {
   type        = string
   default     = ""
 }
+
+variable "adopt_existing_aurora_log_group" {
+  description = "Take over the Postgres log group RDS created before Terraform declared it. True only for an installation that exported a log first; a fresh one has nothing to adopt and the import would fail."
+  type        = bool
+  default     = false
+}
