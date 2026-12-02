@@ -70,6 +70,9 @@ test.describe.serial('@smoke @conduct API — Conduct sandbox', () => {
       first.chatId,
       'Read continuity-marker.txt from the existing workspace and reply with only its exact contents.',
     );
+    // The marker is in the first prompt, so chat history alone can produce it.
+    // Only a tool call shows the second turn went to the workspace for it.
+    expect(toolCallCount(second), 'the second turn should read the file').toBeGreaterThan(0);
     expect(second.answer.text).toContain(marker);
   });
 
