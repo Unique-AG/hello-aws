@@ -23,6 +23,9 @@ test.describe('@smoke API ingestion — retrieval', () => {
   let token: string;
 
   test.beforeAll(async () => {
+    // Setup runs before the 120s ingestion wait below, so the hook needs more
+    // than the default 120s or a slow-but-healthy ingestion skips both searches.
+    test.setTimeout(3 * 60 * 1000);
     token = await getServiceUserToken();
     const { appId, apiKey } = await createPersonalAPIKey(token);
     caller = { appId, apiKey, userId: getUserIdFromToken(token), companyId: getCompanyIdFromToken(token) };
