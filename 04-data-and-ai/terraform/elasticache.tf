@@ -25,8 +25,8 @@ resource "aws_security_group" "elasticache" {
   }
 }
 
-# Only cluster workloads speak to the cache; no script or runbook reaches it from
-# the operations box, so unlike Aurora that path is not carried over.
+# Only cluster workloads speak to the cache; no script or runbook reaches it
+# from the operations box.
 resource "aws_vpc_security_group_ingress_rule" "elasticache_from_workloads" {
   security_group_id            = aws_security_group.elasticache.id
   description                  = "Redis TLS from in-VPC workloads"

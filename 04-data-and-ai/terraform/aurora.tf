@@ -41,8 +41,7 @@ resource "aws_vpc_security_group_ingress_rule" "aurora_from_workloads" {
   referenced_security_group_id = local.infrastructure.workload_security_group_id
 }
 
-# Kept deliberately: psql from the operations box is the manual path, and the
-# subnet rule this replaces already allowed it.
+# psql from the operations box is a manual path that has to keep working.
 resource "aws_vpc_security_group_ingress_rule" "aurora_from_management_server" {
   security_group_id            = aws_security_group.aurora.id
   description                  = "PostgreSQL from the management server"
