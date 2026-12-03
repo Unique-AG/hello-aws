@@ -26,32 +26,51 @@ The EKS cluster is configured for **private-only API access** with IAM-based aut
 ### Zonal Shift
 
 `zonal_shift_config` registers the cluster with Amazon Application Recovery
-Controller. Nothing moves until someone starts a shift; what the registration buys
-is the lever. With a shift active against the cluster ARN, ARC cordons the nodes in
-the named zone, the EndpointSlice controller drops that zone's pod endpoints from
-east-west traffic, managed node groups stop launching there, and Karpenter — which
-already holds `arc-zonal-shift:GetManagedResource` conditioned on this cluster's ARN
-— stops provisioning into it. Pods are not evicted, so capacity returns the moment
-the shift is cancelled.
+Controller. Nothing moves until someone starts a shift; what the registration buys is
+the lever. With a shift active against the cluster ARN, ARC cordons the nodes in the
+named zone, the EndpointSlice controller drops that zone's pod endpoints from
+east-west traffic, and managed node groups stop launching there. Pods are not
+evicted, so capacity returns the moment the shift is cancelled.
+
+Three things have to line up, and the IAM grant is only one of them. Karpenter holds
+`arc-zonal-shift:GetManagedResource` conditioned on this cluster's ARN, but it acts on
+a shift only when `settings.enableZonalShift` is set — the chart default is `false`,
+so the Karpenter overlay sets it explicitly. Fargate is not covered at all: EKS
+Fargate does not participate in zonal shift, and the sandbox profile's pods simply
+prefer other zones when Fargate itself notices a zonal event.
+
+Two behaviours are worth knowing before anyone pulls the lever:
+
+- **The endpoint fail-safe.** If a workload has *all* of its endpoints in the shifted
+  zone, EKS keeps sending traffic to them rather than leaving the service with none.
+  So the single-replica stores below keep serving through a shift — they do not go
+  dark.
+- **No recovery path for a zonal volume.** The nodes in the shifted zone are cordoned,
+  so a pod that restarts during a shift has to land elsewhere, and an EBS volume
+  cannot follow it across a zone boundary. A store that was serving happily stays down
+  until the shift is cancelled.
 
 **Autoshift is deliberately not enabled.** Autoshift hands AWS the trigger and adds
 practice runs that evacuate a *healthy* zone on a schedule, and AWS asks you to
 confirm first that the cluster can run with one zone fewer. This installation cannot,
 for two reasons that are structural rather than configuration:
 
-- It spans two zones, so losing one halves compute rather than removing a third.
-- Each stateful store runs a single replica on a zonal EBS volume, and those volumes
+- It spans two zones, so losing one halves compute rather than removing a third, and
+  new nodes cannot be launched in the shifted zone to make up the difference.
+- Every stateful store runs a single replica on a zonal EBS volume, and the volumes
   are split across both zones — the metrics and queue stores in one, the search,
-  vector and trace stores in the other. A volume cannot follow its pod across a zone
-  boundary, so a practice run takes out whichever half it names, and neither half has
-  a second copy to serve from. The single-replica reasons are recorded per workload
-  in `06-applications/scheduling-exceptions.yaml`.
+  vector and trace stores in the other. The fail-safe keeps them reachable, but any
+  restart during a practice run is unrecoverable until the run ends, and a weekly
+  window in which half the stores cannot be rescheduled is not a drill worth having.
+  The single-replica reasons are recorded per workload in
+  `06-applications/scheduling-exceptions.yaml`.
 
-Enabling autoshift becomes safe once those stores are replicated across zones (the
+Autoshift becomes reasonable once those stores are replicated across zones (the
 `closes_when` conditions in that file) and the product workloads carry zone topology
-spread constraints. Until then the manual lever is the honest level of support: during
-a real impairment the affected zone is already degraded, so shifting away from it costs
-nothing that is still working.
+spread constraints. Until then the manual lever is the right level of support — but
+it is a lever, not a reflex: a shift pushes the shifted zone's traffic onto the
+remaining replicas and stops the cluster scaling into the zone it left, so confirm
+the remaining zone can carry the load before starting one.
 
 ### Node Groups
 
