@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Scan a pod VM raw image before it becomes an AMI. Why not `trivy vm`, the
 # mount method and the --accept format: 05-compute/README.md.
-# Usage: scan-podvm-raw.sh --image <raw> [--accept <file>]
+# Usage: scan-podvm-raw.sh --image <raw> [--accept <file>] [--sbom <path>]
 
 set -euo pipefail
 
 IMAGE=""
 ACCEPT=""
+SBOM=""
 LOOP=""
 MNT=""
 
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --image)  IMAGE="$2"; shift 2 ;;
     --accept) ACCEPT="$2"; shift 2 ;;
+    --sbom)   SBOM="$2";   shift 2 ;;
     *) error "unknown argument: $1" ;;
   esac
 done
@@ -75,6 +77,24 @@ fi
 targets=$(jq -r '[.Results[]?] | length' "$report")
 if [[ "$targets" -eq 0 ]]; then
   error "${IMAGE} is UNSCANNED: trivy produced no results for the mounted root."
+fi
+
+# Written from the same mount as the scan above, so the inventory and the
+# findings describe the same tree rather than two attachments of it. The check
+# above already proved the tree is readable, so an empty inventory here means
+# nothing was enumerable -- which for this image is expected rather than wrong,
+# and is said out loud rather than shipped as a silently empty document.
+if [[ -n "$SBOM" ]]; then
+  sbom_tmp=$(mktemp)
+  sudo -n trivy rootfs --format cyclonedx --output "$sbom_tmp" "$MNT" \
+    || error "trivy could not write an SBOM for ${IMAGE}"
+  sudo -n chown "$(id -u)" "$sbom_tmp" 2>/dev/null || true
+  components=$(jq -r '[.components[]?] | length' "$sbom_tmp")
+  mv "$sbom_tmp" "$SBOM"
+  if [[ "$components" -eq 0 ]]; then
+    warn "SBOM for ${IMAGE} lists no components: nothing in the tree was enumerable"
+  fi
+  log "SBOM written to ${SBOM} (${components} component(s))"
 fi
 
 findings=$(jq -r '
