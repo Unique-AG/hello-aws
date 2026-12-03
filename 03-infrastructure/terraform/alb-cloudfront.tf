@@ -80,28 +80,30 @@ resource "aws_security_group_rule" "alb_cloudfront_https_ingress" {
 # CloudFront VPC Origin uses HTTPS to connect to the ALB
 # The CloudFront managed prefix list contains many IP ranges that exceed the 60 rules limit
 
+# The only thing this ALB talks to is the ingress NLB, and that NLB carries a
+# security group, so the rule can name it instead of every address in the VPC.
 resource "aws_security_group_rule" "alb_cloudfront_https_egress" {
   count = var.enable_ingress_nlb ? 1 : 0
 
-  type              = "egress"
-  description       = "Allow HTTPS outbound to Ingress NLB"
-  from_port         = 443
-  to_port           = 443
-  protocol          = "tcp"
-  cidr_blocks       = [aws_vpc.main.cidr_block]
-  security_group_id = aws_security_group.alb_cloudfront[0].id
+  type                     = "egress"
+  description              = "Allow HTTPS outbound to Ingress NLB"
+  from_port                = 443
+  to_port                  = 443
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.ingress_nlb[0].id
+  security_group_id        = aws_security_group.alb_cloudfront[0].id
 }
 
 resource "aws_security_group_rule" "alb_cloudfront_http_egress" {
   count = var.enable_ingress_nlb ? 1 : 0
 
-  type              = "egress"
-  description       = "Allow HTTP outbound to Ingress NLB"
-  from_port         = 80
-  to_port           = 80
-  protocol          = "tcp"
-  cidr_blocks       = [aws_vpc.main.cidr_block]
-  security_group_id = aws_security_group.alb_cloudfront[0].id
+  type                     = "egress"
+  description              = "Allow HTTP outbound to Ingress NLB"
+  from_port                = 80
+  to_port                  = 80
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.ingress_nlb[0].id
+  security_group_id        = aws_security_group.alb_cloudfront[0].id
 }
 
 # Internal ALB for CloudFront VPC Origin
