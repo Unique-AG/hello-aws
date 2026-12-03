@@ -32,9 +32,9 @@ artifacts:
 
   # The Zitadel chart's init-container wait, which defaults to Docker Hub. The
   # login deployment needs it; the server has no init containers.
-  - source: wait4x/wait4x:3.6
-    digest: sha256:bec7ac18547781d854562c3729d3195c3880116d6758c49fdf4573ad58805f14
-    target: mirror/wait4x/wait4x:3.6
+  - source: wait4x/wait4x:3.7.3
+    digest: sha256:aae91ea65a38117ac07c84c7e1122691ac91c3b60529edcb8fe62292d105d8ff
+    target: mirror/wait4x/wait4x:3.7.3
 
   # Grafana publishes its images to Docker Hub only, and the observability stack
   # is four charts deep in them. Not on ghcr.io or any registry with a PT rule.

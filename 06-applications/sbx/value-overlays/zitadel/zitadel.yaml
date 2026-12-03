@@ -26,7 +26,7 @@ tools:
     image:
       # Defaults to Docker Hub, which no pull-through rule serves; mirrored.
       repository: mirror/wait4x/wait4x
-      tag: "3.6"
+      tag: "3.7.3"
 nodeSelector:
   scalability: steady
   lifecycle: persistent
