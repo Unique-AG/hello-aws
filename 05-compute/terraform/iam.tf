@@ -163,23 +163,23 @@ data "aws_iam_policy_document" "cluster_secrets" {
     resources = ["*"]
   }
 
-  # The minted token carries this role's identity, so the pull authorizes against
-  # it -- including the import a cold pull-through cache needs on first use.
-  statement {
-    sid    = "ECRPullSandboxImages"
-    effect = "Allow"
-    actions = [
-      "ecr:BatchCheckLayerAvailability",
-      "ecr:BatchGetImage",
-      "ecr:GetDownloadUrlForLayer",
-      "ecr:BatchImportUpstreamImage",
-      "ecr:CreateRepository",
-    ]
-    # Only the configured pull-through prefixes, not every repository in the account.
-    resources = [
-      for r in var.ecr_pull_through_cache_upstream_registries :
-      "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${r}/*"
-    ]
+  # The minted token carries this role's identity, so a cold cache imports under
+  # it. No configured prefix means no statement: an empty Resource is malformed.
+  dynamic "statement" {
+    for_each = length(local.ecr_pull_through_cache_repository_arns) > 0 ? [1] : []
+
+    content {
+      sid    = "ECRPullSandboxImages"
+      effect = "Allow"
+      actions = [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:BatchImportUpstreamImage",
+        "ecr:CreateRepository",
+      ]
+      resources = local.ecr_pull_through_cache_repository_arns
+    }
   }
 
   # ArgoCD's repo-server pulls the mirrored chart with the same token, and
