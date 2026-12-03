@@ -1,1 +1,4 @@
 watchNamespace: unique
+
+# CA 9.4. Covers the operator, the metrics API server and the admission webhook.
+priorityClassName: unique-platform

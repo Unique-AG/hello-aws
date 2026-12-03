@@ -44,6 +44,8 @@ spec:
       spec:
         template:
           spec:
+            # CA 9.4. The broker is product state; its operators are platform.
+            priorityClassName: unique-product
             containers:
             - name: rabbitmq
               securityContext:

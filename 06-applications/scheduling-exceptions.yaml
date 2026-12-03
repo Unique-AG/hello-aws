@@ -93,7 +93,10 @@ replicas:
 
 priority_class:
   # The control: "a priority class that ranks platform services above product
-  # services". The class objects exist; these workloads cannot name one.
+  # services". Every other workload names unique-platform or unique-product,
+  # or one of the Kubernetes system classes that outrank both. These cannot.
+  # A class alone is not enough: a PriorityClass may carry any value, zero
+  # included, so every closing condition below names the classes that count.
 
   - workloads: [web-app-admin, web-app-chat, web-app-knowledge-upload, web-app-theme]
     kind: chart
@@ -109,7 +112,9 @@ priority_class:
   - workloads: [agent-sandbox-controller]
     kind: chart
     reason: agent-sandbox-controller 1.0.1 renders no priorityClassName.
-    closes_when: The chart takes a priorityClassName value.
+    closes_when: >-
+      The rendered pod spec names unique-platform, or a system class that
+      outranks it. A chart that takes the value does not close this on its own.
 
   - workloads: [litellm]
     kind: chart
@@ -126,8 +131,42 @@ priority_class:
     kind: chart
     reason: >-
       zitadel 9.34.1 exposes nodeSelector, tolerations and affinity but no
-      priorityClassName. Third-party chart.
-    closes_when: Upstream adds the value, or the release pins a chart that has it.
+      priorityClassName. Its bundled postgresql sub-chart has one, but this
+      installation runs Aurora and never renders it.
+    closes_when: >-
+      The rendered pod spec names unique-platform, or a system class that
+      outranks it. Upstream adding the value, or a pinned chart that has one,
+      is the step before that rather than the close.
+
+  - workloads: [backend-service migration Job, data-redaction CronJob]
+    kind: chart
+    reason: >-
+      backend-service 10.5.1 renders priorityClassName into its Deployment
+      only, so the two workloads its chart creates beside that Deployment
+      take none and run at priority 0.
+    closes_when: >-
+      The chart renders the field into the Job and CronJob pod templates as
+      well, and the rendered specs name unique-product, unique-platform or a
+      system class that outranks both.
+
+  - workloads: [assistants-core, sbx-gateway]
+    kind: chart
+    reason: >-
+      helm/assistants-core and helm/sbx-gateway at 2026.46.1 render no
+      priorityClassName; neither exposes any scheduling field at all.
+    closes_when: >-
+      The rendered pod spec names a priority class ranked above product
+      services. A chart that merely takes the value does not close this:
+      the overlay has to set it and the render has to carry it.
+
+  - workloads: [cloud-api-adaptor, peerpod-ctrl]
+    kind: chart
+    reason: >-
+      06-applications/charts/peerpods renders no priorityClassName. Unlike the
+      entries above this is our own chart, so it is a gap rather than a block.
+    closes_when: >-
+      The rendered pod spec names unique-platform, or a system class that
+      outranks it. Nothing external is in the way.
 
 pod_disruption_budget:
   # The control: "a PodDisruptionBudget". backend-service and web-app gate

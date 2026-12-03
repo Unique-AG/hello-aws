@@ -1,5 +1,7 @@
 # Using public images for sbx - private ECR not accessible
 controller:
+  # CA 9.4 ranks platform above product; the ingress path is platform.
+  priorityClassName: unique-platform
   # CA 9.4 names the ingress controller: two replicas and a budget, so a
   # node drain cannot take the whole ingress path with it.
   replicaCount: 2
@@ -47,6 +49,7 @@ controller:
       spec:
         controllerName: konghq.com/kic-gateway-controller
 gateway:
+  priorityClassName: unique-platform
   # CA 9.4 names the ingress controller: two replicas and a budget, so a
   # node drain cannot take the whole ingress path with it.
   replicaCount: 2

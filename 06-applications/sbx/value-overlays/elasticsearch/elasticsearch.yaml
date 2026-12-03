@@ -43,6 +43,8 @@ resources:
             node.store.allow_mmap: false
           podTemplate:
             spec:
+              # CA 9.4. A product data store, so it ranks with its readers.
+              priorityClassName: unique-product
               containers:
                 - name: elasticsearch
                   resources:
