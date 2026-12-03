@@ -46,9 +46,8 @@ resource "aws_security_group" "efs" {
   }
 }
 
-# The ingestor pods are the only client, and every node and pod ENI carries the
-# workload group. Naming it also covers the secondary pod CIDR, which the primary
-# CIDR this replaces did not -- unlike the bastion and NLB rules, which do.
+# Only the ingestor pods mount EFS. Their node and pod ENIs carry the workload
+# group, which also covers the secondary pod CIDR.
 resource "aws_vpc_security_group_ingress_rule" "efs_from_workloads" {
   security_group_id            = aws_security_group.efs.id
   description                  = "NFS from in-VPC workloads"
