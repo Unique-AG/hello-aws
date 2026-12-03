@@ -21,7 +21,7 @@ tools:
     image:
       repository: quay.io/kata-containers/kubectl
       # The chart always renders registry/repo:tag, so the digest rides on the tag.
-      tag: "latest@sha256:350a8a76f45fdb8217a6e48f7e001a270ef8beb103032b815dbdceb5be9e1a24"
+      tag: "v1.37.3@sha256:7b6cdd024257669d212b7120930fcf5195fddd92c98356880857c5882718f25a"
   wait4x:
     image:
       # Defaults to Docker Hub, which no pull-through rule serves; mirrored.
