@@ -109,32 +109,21 @@ resource "aws_vpc_security_group_egress_rule" "management_server_to_s3" {
   prefix_list_id    = aws_vpc_endpoint.s3[0].prefix_list_id
 }
 
-# Latest Amazon Linux 2023, within one kernel line: a release publishes 6.1,
-# 6.12 and 6.18 under one CreationDate, so most_recent had three images tied
-# on its sort key and could replace this instance with nothing having changed.
-data "aws_ami" "amazon_linux_2023" {
-  most_recent = true
-  owners      = ["amazon"]
-
-  # The standard image: al2023-ami-minimal-* also matches a looser pattern and has no SSM agent.
-  # The kernel suffix makes the match single. Not a version pin: AWS hides a
-  # deprecated public AMI from this lookup about three months after release.
-  filter {
-    name   = "name"
-    values = ["al2023-ami-2023.*-kernel-6.18-x86_64"]
-  }
-
-  filter {
-    name   = "virtualization-type"
-    values = ["hvm"]
-  }
+# Amazon's own pointer to the current Amazon Linux 2023 standard image.
+#
+# A describe-images filter returned three images per release -- kernel 6.1,
+# 6.12 and 6.18 share one CreationDate -- so most_recent tie-broke on API
+# order and could replace this instance with nothing published upstream.
+# This parameter holds one value, and Amazon chooses the kernel rather than us.
+data "aws_ssm_parameter" "amazon_linux_2023" {
+  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
 }
 
 # EC2 Management Server
 resource "aws_instance" "management_server" {
   count = var.enable_management_server ? 1 : 0
 
-  ami           = var.management_server_ami != "" ? var.management_server_ami : data.aws_ami.amazon_linux_2023.id
+  ami           = var.management_server_ami != "" ? var.management_server_ami : data.aws_ssm_parameter.amazon_linux_2023.insecure_value
   instance_type = var.management_server_instance_type
   subnet_id     = aws_subnet.private[0].id
 
