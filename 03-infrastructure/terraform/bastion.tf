@@ -109,15 +109,19 @@ resource "aws_vpc_security_group_egress_rule" "management_server_to_s3" {
   prefix_list_id    = aws_vpc_endpoint.s3[0].prefix_list_id
 }
 
-# Get latest Amazon Linux 2023 AMI
+# Latest Amazon Linux 2023, within one kernel line: a release publishes 6.1,
+# 6.12 and 6.18 under one CreationDate, so most_recent had three images tied
+# on its sort key and could replace this instance with nothing having changed.
 data "aws_ami" "amazon_linux_2023" {
   most_recent = true
   owners      = ["amazon"]
 
   # The standard image: al2023-ami-minimal-* also matches a looser pattern and has no SSM agent.
+  # The kernel suffix makes the match single. Not a version pin: AWS hides a
+  # deprecated public AMI from this lookup about three months after release.
   filter {
     name   = "name"
-    values = ["al2023-ami-2023.*-x86_64"]
+    values = ["al2023-ami-2023.*-kernel-6.18-x86_64"]
   }
 
   filter {
