@@ -113,7 +113,9 @@ grafana:
     AZURE_FEDERATED_TOKEN_FILE: /var/run/secrets/azure/tokens/azure-identity-token
     AZURE_CLIENT_ID: <ENTRA_SSO_CLIENT_ID>
     AZURE_TENANT_ID: <ENTRA_TENANT_ID>
-  extraVolumes:
+  # extraContainerVolumes, not extraVolumes: the chart's extraVolumes renders an
+  # allowlist of types and falls through to `emptyDir: {}` for anything else.
+  extraContainerVolumes:
     - name: azure-identity-token
       projected:
         sources:
