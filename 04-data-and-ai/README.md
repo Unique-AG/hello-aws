@@ -149,7 +149,7 @@ Applications retrieve secrets via ExternalSecrets -> Secrets Manager -> KMS (Sec
 - **Cluster**: Provisioned mode, engine 14.20, `dbadmin` master user, write-only master password (`master_password_wo`, generated or supplied via the ephemeral `aurora_master_password` var)
 - **Instances**: Configurable count and instance class (default: 2x `db.r6g.large`, sbx: 1x `db.t4g.medium`)
 - **Subnet Group**: Isolated subnets
-- **Security Group**: PostgreSQL (5432) from VPC CIDR, egress to VPC CIDR
+- **Security Group**: PostgreSQL (5432) from the workload group every node and pod ENI carries, plus the management server group; egress to VPC CIDR
 - **CloudWatch Logs**: PostgreSQL log exports enabled
 
 ### ElastiCache Redis
@@ -157,7 +157,7 @@ Applications retrieve secrets via ExternalSecrets -> Secrets Manager -> KMS (Sec
 - **Replication Group**: Redis 7.1, port 6380 (auto-TLS), configurable node count
 - **Parameter Group**: `redis7` family
 - **Subnet Group**: Isolated subnets
-- **Security Group**: Port 6380 from VPC CIDR, egress to VPC CIDR
+- **Security Group**: Port 6380 from the workload group every node and pod ENI carries; egress to VPC CIDR
 - **CloudWatch Log Group**: Slow-log in JSON format, encrypted with CloudWatch Logs KMS key
 
 ### S3 Buckets
@@ -220,7 +220,7 @@ Applications retrieve secrets via ExternalSecrets -> Secrets Manager -> KMS (Sec
 - **S3 Bucket Policies**: Deny data operations unless via S3 Gateway Endpoint
 - **Grafana**: VPC-only access via `vpc_configuration` on private subnets
 - **Prometheus**: IAM-gated (SigV4), VPC endpoint in infrastructure layer
-- **Security Groups**: All restricted to VPC CIDR (no `0.0.0.0/0`)
+- **Security Groups**: No `0.0.0.0/0` anywhere. Aurora and ElastiCache ingress names its clients rather than a range — Aurora 5432 from the workload and management server groups, ElastiCache 6380 from the workload group; egress is still the VPC CIDR
 
 ### Access Control
 
