@@ -64,7 +64,7 @@ gateway:
     maxUnavailable: 1
   image:
     repository: kong
-    tag: 3.9.0
+    tag: 3.9.5
   # nodeSelector removed for sbx - nodes don't have these labels
   # nodeSelector:
   #   scalability: steady
