@@ -214,12 +214,14 @@ the target groups by the `TargetGroupBinding` resources in
 guarantee, so both gateway pods can sit in one zone. With cross-zone off an NLB
 node serves only the targets in its own zone, so a node in a zone holding none
 would fail the ALB's health check and leave rotation after two 30-second
-intervals. Cross-zone costs a per-GB processing charge instead, small at two
-zones.
+intervals. Cross-zone instead carries inter-AZ data transfer charges on what it
+moves between zones.
 
-Turning it off is therefore sequenced behind healthy gateway capacity in every
-zone — a `DoNotSchedule` spread on the gateway, or a floor that guarantees the
-same. The product workloads' own missing spread constraint
+Turning it off is therefore sequenced behind *verified healthy* targets in every
+zone the NLB has a node in. A `DoNotSchedule` spread on the gateway is part of
+that and not the whole of it: a constraint cannot put a pod in a zone with no
+eligible node, and a scheduled pod is not yet a passing one. The product
+workloads' own missing spread constraint
 (`06-applications/scheduling-exceptions.yaml`) is a separate zonal-resilience
 requirement and the one that gates zonal autoshift; it does not decide whether
 an NLB node has targets.
