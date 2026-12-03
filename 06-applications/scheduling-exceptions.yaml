@@ -112,7 +112,9 @@ priority_class:
   - workloads: [agent-sandbox-controller]
     kind: chart
     reason: agent-sandbox-controller 1.0.1 renders no priorityClassName.
-    closes_when: The chart takes a priorityClassName value.
+    closes_when: >-
+      The rendered pod spec names unique-platform, or a system class that
+      outranks it. A chart that takes the value does not close this on its own.
 
   - workloads: [litellm]
     kind: chart
@@ -131,7 +133,10 @@ priority_class:
       zitadel 9.34.1 exposes nodeSelector, tolerations and affinity but no
       priorityClassName. Its bundled postgresql sub-chart has one, but this
       installation runs Aurora and never renders it.
-    closes_when: Upstream adds the value, or the release pins a chart that has it.
+    closes_when: >-
+      The rendered pod spec names unique-platform, or a system class that
+      outranks it. Upstream adding the value, or a pinned chart that has one,
+      is the step before that rather than the close.
 
   - workloads: [backend-service migration Job, data-redaction CronJob]
     kind: chart
