@@ -77,9 +77,8 @@ memcachedExporter:
   image:
     repository: <ECR_REGISTRY_THIRDPARTY_BARE>/quay.io/prometheus/memcached-exporter
 
-# global.priorityClassName does not reach the caches: their statefulset template
-# reads the per-cache value only. Platform rather than the global's node-critical,
-# because a cache should not preempt the server it serves.
+# global.priorityClassName does not reach the caches: their statefulset reads
+# the per-cache value only. Platform, so a cache cannot preempt its server.
 chunksCache:
   priorityClassName: unique-platform
 
