@@ -79,11 +79,8 @@ if [[ "$targets" -eq 0 ]]; then
   error "${IMAGE} is UNSCANNED: trivy produced no results for the mounted root."
 fi
 
-# Written from the same mount as the scan above, so the inventory and the
-# findings describe the same tree rather than two attachments of it. The check
-# above already proved the tree is readable, so an empty inventory here means
-# nothing was enumerable -- which for this image is expected rather than wrong,
-# and is said out loud rather than shipped as a silently empty document.
+# Same mount as the scan, which has already proved the tree readable -- so an
+# empty inventory means nothing was enumerable, and says so rather than ship bare.
 if [[ -n "$SBOM" ]]; then
   sbom_tmp=$(mktemp)
   sudo -n trivy rootfs --format cyclonedx --output "$sbom_tmp" "$MNT" \
