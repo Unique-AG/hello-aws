@@ -95,6 +95,8 @@ priority_class:
   # The control: "a priority class that ranks platform services above product
   # services". Every other workload names unique-platform or unique-product,
   # or one of the Kubernetes system classes that outrank both. These cannot.
+  # A class alone is not enough: a PriorityClass may carry any value, zero
+  # included, so every closing condition below names the classes that count.
 
   - workloads: [web-app-admin, web-app-chat, web-app-knowledge-upload, web-app-theme]
     kind: chart
@@ -139,7 +141,8 @@ priority_class:
       take none and run at priority 0.
     closes_when: >-
       The chart renders the field into the Job and CronJob pod templates as
-      well, and the rendered specs name a class.
+      well, and the rendered specs name unique-product, unique-platform or a
+      system class that outranks both.
 
   - workloads: [assistants-core, sbx-gateway]
     kind: chart
@@ -157,8 +160,8 @@ priority_class:
       06-applications/charts/peerpods renders no priorityClassName. Unlike the
       entries above this is our own chart, so it is a gap rather than a block.
     closes_when: >-
-      The rendered pod spec names a priority class. Nothing external is in
-      the way.
+      The rendered pod spec names unique-platform, or a system class that
+      outranks it. Nothing external is in the way.
 
 pod_disruption_budget:
   # The control: "a PodDisruptionBudget". backend-service and web-app gate
