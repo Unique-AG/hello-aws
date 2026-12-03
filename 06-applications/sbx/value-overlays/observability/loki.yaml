@@ -64,6 +64,8 @@ gateway:
   image:
     registry: <ECR_REGISTRY_THIRDPARTY_BARE>
     repository: mirror/nginxinc/nginx-unprivileged
+    # Pinned: the chart's default tag is one the mirror does not carry.
+    tag: 1.31-alpine
 
 # These three take a fully-qualified repository: the chart has no registry key.
 memcached:

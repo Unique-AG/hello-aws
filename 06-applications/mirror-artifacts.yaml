@@ -55,6 +55,6 @@ artifacts:
     target: mirror/grafana/tempo:2.6.1
 
   # Loki's gateway. The unprivileged variant is not on public.ecr.aws.
-  - source: nginxinc/nginx-unprivileged:1.27-alpine
-    digest: sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
-    target: mirror/nginxinc/nginx-unprivileged:1.27-alpine
+  - source: nginxinc/nginx-unprivileged:1.31-alpine
+    digest: sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+    target: mirror/nginxinc/nginx-unprivileged:1.31-alpine
