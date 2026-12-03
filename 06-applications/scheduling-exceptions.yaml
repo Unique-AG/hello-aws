@@ -131,14 +131,25 @@ priority_class:
       installation runs Aurora and never renders it.
     closes_when: Upstream adds the value, or the release pins a chart that has it.
 
+  - workloads: [backend-service migration Job, data-redaction CronJob]
+    kind: chart
+    reason: >-
+      backend-service 10.5.1 renders priorityClassName into its Deployment
+      only, so the two workloads its chart creates beside that Deployment
+      take none and run at priority 0.
+    closes_when: >-
+      The chart renders the field into the Job and CronJob pod templates as
+      well, and the rendered specs name a class.
+
   - workloads: [assistants-core, sbx-gateway]
     kind: chart
     reason: >-
       helm/assistants-core and helm/sbx-gateway at 2026.46.1 render no
       priorityClassName; neither exposes any scheduling field at all.
     closes_when: >-
-      The per-app charts take a priorityClassName value, as backend-service
-      already does.
+      The rendered pod spec names a priority class ranked above product
+      services. A chart that merely takes the value does not close this:
+      the overlay has to set it and the render has to carry it.
 
   - workloads: [cloud-api-adaptor, peerpod-ctrl]
     kind: chart
@@ -146,8 +157,8 @@ priority_class:
       06-applications/charts/peerpods renders no priorityClassName. Unlike the
       entries above this is our own chart, so it is a gap rather than a block.
     closes_when: >-
-      The chart takes the value and the overlay sets it. Nothing external is
-      in the way.
+      The rendered pod spec names a priority class. Nothing external is in
+      the way.
 
 pod_disruption_budget:
   # The control: "a PodDisruptionBudget". backend-service and web-app gate
