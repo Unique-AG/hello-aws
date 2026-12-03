@@ -30,15 +30,26 @@ resource "aws_security_group" "aurora" {
   }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "aurora_from_private_subnets" {
-  for_each = toset(local.infrastructure.private_subnet_cidrs)
+# Every node and every pod ENI carries the workload group from 03, which exists so
+# a rule here can name the client rather than its address (CA 8.2).
+resource "aws_vpc_security_group_ingress_rule" "aurora_from_workloads" {
+  security_group_id            = aws_security_group.aurora.id
+  description                  = "PostgreSQL from in-VPC workloads"
+  from_port                    = 5432
+  to_port                      = 5432
+  ip_protocol                  = "tcp"
+  referenced_security_group_id = local.infrastructure.workload_security_group_id
+}
 
-  security_group_id = aws_security_group.aurora.id
-  description       = "PostgreSQL from private subnet (${each.value})"
-  from_port         = 5432
-  to_port           = 5432
-  ip_protocol       = "tcp"
-  cidr_ipv4         = each.value
+# Kept deliberately: psql from the operations box is the manual path, and the
+# subnet rule this replaces already allowed it.
+resource "aws_vpc_security_group_ingress_rule" "aurora_from_management_server" {
+  security_group_id            = aws_security_group.aurora.id
+  description                  = "PostgreSQL from the management server"
+  from_port                    = 5432
+  to_port                      = 5432
+  ip_protocol                  = "tcp"
+  referenced_security_group_id = local.infrastructure.management_server_sg_id
 }
 
 resource "aws_vpc_security_group_egress_rule" "aurora_to_vpc" {
