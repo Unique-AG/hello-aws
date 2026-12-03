@@ -3,6 +3,14 @@
 nameOverride: argo
 global:
   domain: <DOMAIN_BASE>
+  # Through the ECR pull-through cache: the S3 gateway endpoint policy admits
+  # ECR's layer bucket, not the upstream registries' own S3 blob stores.
+  image:
+    repository: <ECR_REGISTRY_THIRDPARTY_BARE>/quay.io/argoproj/argocd
+redis:
+  image:
+    repository: <ECR_REGISTRY_THIRDPARTY_BARE>/public.ecr.aws/docker/library/redis
+    tag: 7.2.17-alpine
 controller:
   # argocd_app_info, which the CA 14.2 sync and health rules read. The chart
   # ships both of these off, so without them those rules have no series.
