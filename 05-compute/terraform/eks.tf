@@ -387,6 +387,8 @@ resource "aws_iam_role_policy_attachment" "eks_container_registry_policy" {
 
 # ECR Pull-Through Cache policy - allows nodes to import images from upstream registries
 resource "aws_iam_role_policy" "eks_node_ecr_pull_through_cache" {
+  count = length(local.ecr_pull_through_cache_repository_arns) > 0 ? 1 : 0
+
   name = "ecr-pull-through-cache"
   role = aws_iam_role.eks_node_group.id
 
@@ -399,7 +401,7 @@ resource "aws_iam_role_policy" "eks_node_ecr_pull_through_cache" {
           "ecr:BatchImportUpstreamImage",
           "ecr:CreateRepository"
         ]
-        Resource = "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/*"
+        Resource = local.ecr_pull_through_cache_repository_arns
       }
     ]
   })

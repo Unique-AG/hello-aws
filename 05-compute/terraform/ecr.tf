@@ -200,10 +200,23 @@ locals {
   # Filter registries: exclude ACR-related ones if ACR is not configured
   ecr_pull_through_cache_registries = local.acr_configured ? var.ecr_pull_through_cache_upstream_registries : [for reg in var.ecr_pull_through_cache_upstream_registries : reg if reg != var.acr_registry_url && reg != local.acr_alias]
 
+  # The prefixes that actually get a rule below; one with no upstream URL is
+  # dropped there, so a grant naming it would authorise nothing.
+  ecr_pull_through_cache_prefixes = [
+    for reg in local.ecr_pull_through_cache_registries :
+    reg if contains(keys(local.ecr_pull_through_cache_upstream_urls), reg)
+  ]
+
+  # Every caller that may import on a cold cache is held to these. Account-wide,
+  # a node could claim a repository name ECR has not issued and fill it itself.
+  ecr_pull_through_cache_repository_arns = [
+    for prefix in local.ecr_pull_through_cache_prefixes :
+    "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${prefix}/*"
+  ]
 }
 
 resource "aws_ecr_pull_through_cache_rule" "main" {
-  for_each = toset([for reg in local.ecr_pull_through_cache_registries : reg if contains(keys(local.ecr_pull_through_cache_upstream_urls), reg)])
+  for_each = toset(local.ecr_pull_through_cache_prefixes)
 
   ecr_repository_prefix = each.value
   upstream_registry_url = local.ecr_pull_through_cache_upstream_urls[each.value]

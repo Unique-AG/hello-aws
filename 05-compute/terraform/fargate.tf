@@ -6,6 +6,9 @@
 locals {
   fargate_enabled = length(var.fargate_profiles) > 0
   fargate_count   = local.fargate_enabled ? 1 : 0
+
+  # Only where Fargate runs and a cache prefix exists to import into.
+  fargate_ecr_pull_through_cache_count = local.fargate_enabled && length(local.ecr_pull_through_cache_repository_arns) > 0 ? 1 : 0
 }
 
 # Pod execution role. The principal is eks-fargate-pods.amazonaws.com, not the Pod
@@ -70,7 +73,7 @@ resource "aws_iam_role_policy" "fargate_logging" {
 # The managed policy cannot import through the pull-through cache, so the first
 # pull of an uncached image fails where a node-scheduled pod would succeed.
 data "aws_iam_policy_document" "fargate_ecr_pull_through_cache" {
-  count = local.fargate_count
+  count = local.fargate_ecr_pull_through_cache_count
 
   statement {
     sid    = "FargateEcrPullThroughCache"
@@ -79,12 +82,12 @@ data "aws_iam_policy_document" "fargate_ecr_pull_through_cache" {
       "ecr:BatchImportUpstreamImage",
       "ecr:CreateRepository",
     ]
-    resources = ["arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/*"]
+    resources = local.ecr_pull_through_cache_repository_arns
   }
 }
 
 resource "aws_iam_role_policy" "fargate_ecr_pull_through_cache" {
-  count  = local.fargate_count
+  count  = local.fargate_ecr_pull_through_cache_count
   name   = "ecr-pull-through-cache"
   role   = aws_iam_role.fargate_pod_execution[0].id
   policy = data.aws_iam_policy_document.fargate_ecr_pull_through_cache[0].json
