@@ -220,7 +220,7 @@ Applications retrieve secrets via ExternalSecrets -> Secrets Manager -> KMS (Sec
 - **S3 Bucket Policies**: Deny data operations unless via S3 Gateway Endpoint
 - **Grafana**: VPC-only access via `vpc_configuration` on private subnets
 - **Prometheus**: IAM-gated (SigV4), VPC endpoint in infrastructure layer
-- **Security Groups**: All restricted to VPC CIDR (no `0.0.0.0/0`)
+- **Security Groups**: No `0.0.0.0/0` anywhere. Aurora and ElastiCache ingress names its clients rather than a range — Aurora 5432 from the workload and management server groups, ElastiCache 6380 from the workload group; egress is still the VPC CIDR
 
 ### Access Control
 
