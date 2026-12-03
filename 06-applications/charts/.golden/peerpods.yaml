@@ -549,7 +549,7 @@ spec:
           name: kata-direct-volumes-dir
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
-      priorityClassName: unique-platform
+      priorityClassName: "unique-platform"
       nodeSelector:
         workload: sandbox
       tolerations:
@@ -608,7 +608,7 @@ spec:
       labels:
         control-plane: controller-manager
     spec:
-      priorityClassName: unique-platform
+      priorityClassName: "unique-platform"
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
