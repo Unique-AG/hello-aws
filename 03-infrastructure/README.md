@@ -207,18 +207,22 @@ When a `transit_gateway_id` is provided (shared via AWS RAM from a connectivity 
 - **Target Groups**: HTTP (port 80) and HTTPS (port 443), IP target type, TCP protocol
 - **Listeners**: Port 80 → HTTP target group, port 443 → HTTPS target group
 
-**Why cross-zone is on.** No product workload carries a topology spread
-constraint yet — `06-applications/scheduling-exceptions.yaml` lists every
-backend-service and web-app against that clause — so both replicas of a service
-can sit in one zone. With cross-zone off a load balancer node serves only the
-targets in its own zone, so the node in the other zone has none and reaching
-the service depends on that zone leaving DNS, which clients cache. Cross-zone
-costs a per-GB processing charge instead, which is small at two zones.
+**Why cross-zone is on.** The NLB's targets are the Kong gateway pods, bound to
+the target groups by the `TargetGroupBinding` resources in
+`06-applications/<env>/value-overlays/kong/`. Their zone spread is
+`whenUnsatisfiable: ScheduleAnyway`, which is a preference rather than a
+guarantee, so both gateway pods can sit in one zone. With cross-zone off an NLB
+node serves only the targets in its own zone, so a node in a zone holding none
+would fail the ALB's health check and leave rotation after two 30-second
+intervals. Cross-zone costs a per-GB processing charge instead, small at two
+zones.
 
-Turning it off is therefore sequenced behind the spread constraint, not behind
-a decision: it closes when the monorepo base chart renders
-`topologySpreadConstraints` and this installation's services consume it. That is
-the same condition that gates zonal autoshift, for the same reason.
+Turning it off is therefore sequenced behind healthy gateway capacity in every
+zone — a `DoNotSchedule` spread on the gateway, or a floor that guarantees the
+same. The product workloads' own missing spread constraint
+(`06-applications/scheduling-exceptions.yaml`) is a separate zonal-resilience
+requirement and the one that gates zonal autoshift; it does not decide whether
+an NLB node has targets.
 
 ### Recovery Region pairing
 
@@ -237,7 +241,7 @@ rather than a `check` block, which would only warn.
 ### ALB for CloudFront
 
 - **CloudFront ALB**: Internal, HTTPS ingress only. The security group admits CloudFront's service security group when `alb_ingress_from_cloudfront_service_sg` is set, which admits only distributions reaching this VPC origin; otherwise it admits the CloudFront managed prefix list, which is every CloudFront edge address. CloudFront creates that group with the VPC origin, so a first apply uses the prefix list. The sandbox sets the flag true because its origin exists; rebuilding that environment from nothing needs one apply with it false.
-- **Target Group**: Forwards to Ingress NLB IPs (resolved via DNS), HTTP port 80
+- **Target Group**: Forwards to Ingress NLB IPs (read from the NLB's ENIs), HTTP port 80
 - **Health check**: `GET /` with matcher `200-404`. The ingress gateway answers `404`
   to an unrouted path, so 404 is the healthy response here and narrowing the matcher
   would fail every target. A stricter check needs a route that returns 200 first.

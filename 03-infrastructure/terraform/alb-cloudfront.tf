@@ -131,7 +131,7 @@ resource "aws_lb" "cloudfront" {
 # Target Group for Ingress NLB
 # ALB forwards traffic to this target group, which points to the Ingress NLB IPs
 # Note: ALB target groups cannot directly forward to NLB DNS names
-# We use target_type = "ip" and resolve the NLB DNS to IP addresses
+# We use target_type = "ip", with the addresses read from the NLB's ENIs
 # Traffic: CloudFront (HTTPS) → ALB (TLS terminated) → Ingress NLB (HTTP:80) → ingress controller
 resource "aws_lb_target_group" "ingress_nlb" {
   #checkov:skip=CKV_AWS_378: see docs/security-baseline.md
