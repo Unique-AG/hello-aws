@@ -38,9 +38,9 @@ artifacts:
 
   # Grafana publishes its images to Docker Hub only, and the observability stack
   # is four charts deep in them. Not on ghcr.io or any registry with a PT rule.
-  - source: grafana/grafana:12.1.9
-    digest: sha256:b765f709aa2f9cf6cb9ffc1b7cdbed046cb6b19152239e3d42ae162b925a472c
-    target: mirror/grafana/grafana:12.1.9
+  - source: grafana/grafana:12.4.16
+    digest: sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
+    target: mirror/grafana/grafana:12.4.16
 
   - source: grafana/loki:3.4.2
     digest: sha256:58a6c186ce78ba04d58bfe2a927eff296ba733a430df09645d56cdc158f3ba08
