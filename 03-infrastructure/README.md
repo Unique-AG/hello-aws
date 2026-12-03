@@ -207,6 +207,19 @@ When a `transit_gateway_id` is provided (shared via AWS RAM from a connectivity 
 - **Target Groups**: HTTP (port 80) and HTTPS (port 443), IP target type, TCP protocol
 - **Listeners**: Port 80 → HTTP target group, port 443 → HTTPS target group
 
+**Why cross-zone is on.** No product workload carries a topology spread
+constraint yet — `06-applications/scheduling-exceptions.yaml` lists every
+backend-service and web-app against that clause — so both replicas of a service
+can sit in one zone. With cross-zone off a load balancer node serves only the
+targets in its own zone, so the node in the other zone has none and reaching
+the service depends on that zone leaving DNS, which clients cache. Cross-zone
+costs a per-GB processing charge instead, which is small at two zones.
+
+Turning it off is therefore sequenced behind the spread constraint, not behind
+a decision: it closes when the monorepo base chart renders
+`topologySpreadConstraints` and this installation's services consume it. That is
+the same condition that gates zonal autoshift, for the same reason.
+
 ### Recovery Region pairing
 
 `recovery-pairing.yaml` at the repository root holds the Region each installation
