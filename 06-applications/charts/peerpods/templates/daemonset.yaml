@@ -106,6 +106,9 @@ spec:
 {{- end }}
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
+      {{- with .Values.daemonset.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
       {{- with .Values.daemonset.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
