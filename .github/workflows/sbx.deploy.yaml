@@ -210,9 +210,8 @@ jobs:
     # we later add a kubernetes/helm provider, this job has to move to a
     # VPC-attached runner.
     runs-on: ubuntu-latest
-    env:
-      TF_VAR_acr_username: ${{ secrets.TF_VAR_ACR_USERNAME }}
-      TF_VAR_acr_password: ${{ secrets.TF_VAR_ACR_PASSWORD }}
+    # No registry credentials here: the pull-through cache secret holds its value
+    # from seed-secrets.sh, not a terraform variable. See 05-compute/ecr.tf.
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
