@@ -79,6 +79,7 @@ AWS_REGION="${AWS_REGION:-$CONFIG_REGION}"
 ZITADEL_HOST="https://${DOMAIN_IDENTITY}"
 SECRETS_KMS_ALIAS="alias/kms-${CLUSTER_NAME#eks-}-secrets-manager"
 BREAKGLASS_USER="break-glass"
+BREAKGLASS_DESCRIPTION="Recovery principal; see docs/security-baseline.md"
 AWS_SM_BREAKGLASS_ID="manual-zitadel-iam-owner-pat"
 
 # Bounded, and the authorization header arrives on stdin rather than in argv.
@@ -120,14 +121,22 @@ BG_SEARCH=$(api POST "/v2beta/users" \
   || error "Could not search for ${BREAKGLASS_USER}"
 BG_USER_ID=$(echo "$BG_SEARCH" | jq -r '.result[0].userId // empty')
 
+# A name is not an identity: anyone able to create users can take a free one,
+# and IAM_OWNER below is granted to whatever this lookup returned.
 if [ -n "$BG_USER_ID" ]; then
+  [ "$(echo "$BG_SEARCH" | jq '(.result // []) | length')" = "1" ] \
+    || error "More than one user is named ${BREAKGLASS_USER}; refusing to choose one to hold IAM_OWNER"
+  echo "$BG_SEARCH" | jq -e '.result[0].machine' >/dev/null 2>&1 \
+    || error "${BREAKGLASS_USER} is not a machine user; refusing to grant IAM_OWNER to an account this script did not create"
+  [ "$(echo "$BG_SEARCH" | jq -r '.result[0].machine.description // empty')" = "$BREAKGLASS_DESCRIPTION" ] \
+    || error "${BREAKGLASS_USER} does not carry this script's description; refusing to grant IAM_OWNER. Inspect the account before re-running."
   log "${BREAKGLASS_USER} exists (${BG_USER_ID})"
 elif $CHECK; then
   info "would create machine user ${BREAKGLASS_USER}"
 else
   info "Creating machine user ${BREAKGLASS_USER}..."
   BG_RESP=$(api POST "/management/v1/users/machine" \
-    "{\"userName\":\"${BREAKGLASS_USER}\",\"name\":\"Break-glass IAM Owner\",\"description\":\"Recovery principal; see docs/security-baseline.md\",\"accessTokenType\":\"ACCESS_TOKEN_TYPE_JWT\"}") \
+    "{\"userName\":\"${BREAKGLASS_USER}\",\"name\":\"Break-glass IAM Owner\",\"description\":\"${BREAKGLASS_DESCRIPTION}\",\"accessTokenType\":\"ACCESS_TOKEN_TYPE_JWT\"}") \
     || error "Could not create ${BREAKGLASS_USER}"
   BG_USER_ID=$(echo "$BG_RESP" | jq -r '.userId // empty')
   [ -n "$BG_USER_ID" ] || error "Created ${BREAKGLASS_USER} but got no user id back"
@@ -221,7 +230,9 @@ done
   || error "The new PAT did not authenticate (HTTP ${BG_VERIFY}). Nothing was stored; delete the unused token ${BG_PAT_ID}."
 log "The new token authenticates"
 
-if "${BG_WRITE[@]}" --secret-string "$BG_PAT" --region "$AWS_REGION" >/dev/null; then
+# stdin, not an argument: argv is readable by anyone on the host, which is the
+# same reason the caller's own PAT is never passed as one.
+if printf '%s' "$BG_PAT" | "${BG_WRITE[@]}" --secret-string file:///dev/stdin --region "$AWS_REGION" >/dev/null; then
   log "Break-glass PAT written to ${AWS_SM_BREAKGLASS_ID}"
 else
   # The earlier token still works, so the instance stays recoverable; the new
@@ -229,6 +240,7 @@ else
   error "Minted a PAT but could not store it in ${AWS_SM_BREAKGLASS_ID}. Any previously stored PAT still works. Delete the orphaned token ${BG_PAT_ID} or store it by hand."
 fi
 
+BG_REVOKE_FAILURES=0
 for BG_OLD in $BG_OLD_PATS; do
   [ "$BG_OLD" = "$BG_PAT_ID" ] && continue
   # curl exits 0 on an HTTP error, so read the status rather than its exit code.
@@ -238,6 +250,7 @@ for BG_OLD in $BG_OLD_PATS; do
         --header @- -H "Content-Type: application/json" || echo 000)
   if [ "$BG_DEL" -lt 200 ] || [ "$BG_DEL" -ge 300 ]; then
     warn "Could not revoke superseded PAT ${BG_OLD} (HTTP ${BG_DEL}); it stays valid until expiry"
+    BG_REVOKE_FAILURES=$((BG_REVOKE_FAILURES + 1))
   else
     log "Revoked superseded PAT ${BG_OLD}"
   fi
@@ -246,3 +259,10 @@ done
 echo ""
 log "Done. ${AWS_SM_BREAKGLASS_ID} now holds a PAT for ${BREAKGLASS_USER} (IAM_OWNER)."
 info "The nightly reconcile reads this secret; its next run should stop failing."
+
+# The replacement is stored and verified, so the loop ran to the end rather than
+# stopping; but a superseded IAM_OWNER PAT still accepted is not a rotation.
+if [ "$BG_REVOKE_FAILURES" -gt 0 ]; then
+  echo ""
+  error "${BG_REVOKE_FAILURES} superseded PAT(s) could not be revoked and stay valid. Revoke them by hand."
+fi
