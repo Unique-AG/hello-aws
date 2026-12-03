@@ -112,6 +112,9 @@ daemonset:
   # merges maps, so a default key here would survive any overlay.
   nodeSelector: {}
   tolerations: []
+  # Vendored addition: upstream renders no priorityClassName, so the adaptor
+  # could not be ranked against the workloads it serves. Empty by default.
+  priorityClassName: ""
   # Update strategy controls how the CAA DaemonSet performs rolling updates
   updateStrategy:
     # maxUnavailable: Maximum number of pods that can be unavailable during update

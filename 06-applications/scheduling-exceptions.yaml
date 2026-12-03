@@ -159,15 +159,6 @@ priority_class:
       services. A chart that merely takes the value does not close this:
       the overlay has to set it and the render has to carry it.
 
-  - workloads: [cloud-api-adaptor, peerpod-ctrl]
-    kind: chart
-    reason: >-
-      06-applications/charts/peerpods renders no priorityClassName. Unlike the
-      entries above this is our own chart, so it is a gap rather than a block.
-    closes_when: >-
-      The rendered pod spec names unique-platform, or a system class that
-      outranks it. Nothing external is in the way.
-
 pod_disruption_budget:
   # The control: "a PodDisruptionBudget". backend-service and web-app gate
   # theirs on replicaCount and the HPA's lower bound — never on KEDA's — so

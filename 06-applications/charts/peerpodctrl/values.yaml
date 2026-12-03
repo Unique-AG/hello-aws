@@ -22,6 +22,9 @@ authProxy:
 # equivalent label for other clouds' workload-identity webhooks.
 podLabels: {}
 
+# Vendored addition: upstream renders no priorityClassName. Empty by default.
+priorityClassName: ""
+
 # ServiceAccount customization for the peerpod-ctrl controller-manager.
 # For example, attach a cloud workload-identity binding via
 # annotations.azure\.workload\.identity/client-id (Azure Workload Identity),
