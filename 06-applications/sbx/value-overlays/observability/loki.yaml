@@ -77,6 +77,14 @@ memcachedExporter:
   image:
     repository: <ECR_REGISTRY_THIRDPARTY_BARE>/quay.io/prometheus/memcached-exporter
 
+# global.priorityClassName does not reach the caches: their statefulset reads
+# the per-cache value only. Platform, so a cache cannot preempt its server.
+chunksCache:
+  priorityClassName: unique-platform
+
+resultsCache:
+  priorityClassName: unique-platform
+
 sidecar:
   image:
     repository: <ECR_REGISTRY_THIRDPARTY_BARE>/quay.io/kiwigrid/k8s-sidecar
