@@ -23,6 +23,8 @@ kubeProxy:
 # Third-party images route through this account's ECR pull-through cache: their
 # layer blobs sit in in-region S3, which the VPC's gateway endpoint policy denies.
 prometheusOperator:
+  # CA 9.4, here and in the four components below.
+  priorityClassName: unique-platform
   image:
     registry: <ECR_REGISTRY_THIRDPARTY_BARE>
     repository: quay.io/prometheus-operator/prometheus-operator
@@ -35,16 +37,19 @@ prometheusOperator:
     repository: quay.io/thanos/thanos
   admissionWebhooks:
     deployment:
+      priorityClassName: unique-platform
       image:
         registry: <ECR_REGISTRY_THIRDPARTY_BARE>
         repository: quay.io/prometheus-operator/admission-webhook
     patch:
+      priorityClassName: unique-platform
       image:
         registry: <ECR_REGISTRY_THIRDPARTY_BARE>
         repository: registry.k8s.io/ingress-nginx/kube-webhook-certgen
 
 alertmanager:
   alertmanagerSpec:
+    priorityClassName: unique-platform
     image:
       registry: <ECR_REGISTRY_THIRDPARTY_BARE>
       repository: quay.io/prometheus/alertmanager
@@ -91,6 +96,7 @@ alertmanager:
 
 grafana:
   enabled: true
+  priorityClassName: unique-platform
   image:
     registry: <ECR_REGISTRY_THIRDPARTY_BARE>
     repository: mirror/grafana/grafana
@@ -236,6 +242,7 @@ grafana:
       maxUnavailable: 1
 
 kube-state-metrics:
+  priorityClassName: unique-platform
   # Route through ECR pull-through cache: registry.k8s.io's S3 mirror returns
   # 403 from this cluster's egress. PT rule for registry.k8s.io is provisioned
   # in 05-compute terraform.
@@ -270,6 +277,7 @@ prometheus-node-exporter:
 
 prometheus:
   prometheusSpec:
+    priorityClassName: unique-platform
     image:
       registry: <ECR_REGISTRY_THIRDPARTY_BARE>
       repository: quay.io/prometheus/prometheus

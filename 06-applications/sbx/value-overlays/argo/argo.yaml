@@ -3,6 +3,8 @@
 nameOverride: argo
 global:
   domain: <DOMAIN_BASE>
+  # Reaches all eight of the chart's pods, dex and redis included.
+  priorityClassName: unique-platform
   # Through the ECR pull-through cache: the S3 gateway endpoint policy admits
   # ECR's layer bucket, not the upstream registries' own S3 blob stores.
   image:

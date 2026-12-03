@@ -93,7 +93,8 @@ replicas:
 
 priority_class:
   # The control: "a priority class that ranks platform services above product
-  # services". The class objects exist; these workloads cannot name one.
+  # services". Every other workload names unique-platform or unique-product,
+  # or one of the Kubernetes system classes that outrank both. These cannot.
 
   - workloads: [web-app-admin, web-app-chat, web-app-knowledge-upload, web-app-theme]
     kind: chart
@@ -126,8 +127,27 @@ priority_class:
     kind: chart
     reason: >-
       zitadel 9.34.1 exposes nodeSelector, tolerations and affinity but no
-      priorityClassName. Third-party chart.
+      priorityClassName. Its bundled postgresql sub-chart has one, but this
+      installation runs Aurora and never renders it.
     closes_when: Upstream adds the value, or the release pins a chart that has it.
+
+  - workloads: [assistants-core, sbx-gateway]
+    kind: chart
+    reason: >-
+      helm/assistants-core and helm/sbx-gateway at 2026.46.1 render no
+      priorityClassName; neither exposes any scheduling field at all.
+    closes_when: >-
+      The per-app charts take a priorityClassName value, as backend-service
+      already does.
+
+  - workloads: [cloud-api-adaptor, peerpod-ctrl]
+    kind: chart
+    reason: >-
+      06-applications/charts/peerpods renders no priorityClassName. Unlike the
+      entries above this is our own chart, so it is a gap rather than a block.
+    closes_when: >-
+      The chart takes the value and the overlay sets it. Nothing external is
+      in the way.
 
 pod_disruption_budget:
   # The control: "a PodDisruptionBudget". backend-service and web-app gate
