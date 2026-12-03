@@ -200,6 +200,11 @@ jobs:
       - name: Seed every secret that is still empty
         working-directory: 06-applications
         run: ./scripts/seed-secrets.sh sbx
+      # Seeding is a no-op when nothing is empty, so on its own the job asserts
+      # nothing. --check exits non-zero if a required secret still has no value.
+      - name: Assert every required secret has a value
+        working-directory: 06-applications
+        run: ./scripts/seed-secrets.sh sbx --check
 
   compute:
     # data-and-ai too: 05-compute reads data.terraform_remote_state.data_and_ai
