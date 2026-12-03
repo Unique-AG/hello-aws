@@ -65,6 +65,12 @@ resource "aws_eks_cluster" "main" {
     authentication_mode = "API"
   }
 
+  # Registers the cluster with ARC so in-cluster traffic can be moved out of an
+  # impaired zone. Autoshift stays off; the README says what it would need.
+  zonal_shift_config {
+    enabled = true
+  }
+
   tags = module.naming.tags
 
   # CloudWatch log group for EKS cluster logs

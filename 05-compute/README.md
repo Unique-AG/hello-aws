@@ -23,6 +23,36 @@ The EKS cluster is configured for **private-only API access** with IAM-based aut
 - **Private Endpoints**: API server accessible only from within the VPC; public access disabled
 - **Security Groups**: Cluster SG allows 443 from VPC endpoints SG, nodes SG, and management server SG; egress restricted to VPC CIDR. Nodes SG uses standalone `aws_vpc_security_group_*_rule` resources (self, VPC CIDR ingress; HTTPS egress to VPC), attached to nodes via launch template. If ingress NLB exists, the EKS managed cluster SG also allows inbound from NLB SG for health checks.
 
+### Zonal Shift
+
+`zonal_shift_config` registers the cluster with Amazon Application Recovery
+Controller. Nothing moves until someone starts a shift; what the registration buys
+is the lever. With a shift active against the cluster ARN, ARC cordons the nodes in
+the named zone, the EndpointSlice controller drops that zone's pod endpoints from
+east-west traffic, managed node groups stop launching there, and Karpenter — which
+already holds `arc-zonal-shift:GetManagedResource` conditioned on this cluster's ARN
+— stops provisioning into it. Pods are not evicted, so capacity returns the moment
+the shift is cancelled.
+
+**Autoshift is deliberately not enabled.** Autoshift hands AWS the trigger and adds
+practice runs that evacuate a *healthy* zone on a schedule, and AWS asks you to
+confirm first that the cluster can run with one zone fewer. This installation cannot,
+for two reasons that are structural rather than configuration:
+
+- It spans two zones, so losing one halves compute rather than removing a third.
+- Each stateful store runs a single replica on a zonal EBS volume, and those volumes
+  are split across both zones — the metrics and queue stores in one, the search,
+  vector and trace stores in the other. A volume cannot follow its pod across a zone
+  boundary, so a practice run takes out whichever half it names, and neither half has
+  a second copy to serve from. The single-replica reasons are recorded per workload
+  in `06-applications/scheduling-exceptions.yaml`.
+
+Enabling autoshift becomes safe once those stores are replicated across zones (the
+`closes_when` conditions in that file) and the product workloads carry zone topology
+spread constraints. Until then the manual lever is the honest level of support: during
+a real impairment the affected zone is already degraded, so shifting away from it costs
+nothing that is still working.
+
 ### Node Groups
 
 Node groups are defined via the `eks_node_groups` variable (a map of pool configurations). All pools share the same IAM role and deploy across all private subnets (multi-AZ):
@@ -238,7 +268,7 @@ This compute layer provides only the **AWS Load Balancer Controller IAM role** (
 
 ### EKS Cluster
 
-- **Cluster**: Private endpoint, KMS-encrypted secrets, API-only auth mode, 5 control plane log types
+- **Cluster**: Private endpoint, KMS-encrypted secrets, API-only auth mode, 5 control plane log types, registered with ARC for zonal shift (autoshift off)
 - **Access Entries**: Management server (cluster admin) + SandboxAdministrator (sbx-only, cluster admin)
 - **Security Groups**: Cluster SG (443 from VPC endpoints, nodes, management server; NLB if present) + Nodes SG (standalone rules: self, VPC CIDR, cluster) and the workload identity SG from 03 (`workload_security_group_id`), both attached via launch template
 - **Launch Template**: Per node group — attaches the nodes SG and 03's workload identity SG, encrypted gp3 EBS (KMS), IMDSv2 enforced (hop limit 2)
@@ -422,6 +452,7 @@ enable_agentcore_gateway      = false   # gateway + connector target; default fa
 - [Amazon EKS Best Practices](https://aws.github.io/aws-eks-best-practices/)
 - [EKS Access Entries](https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html)
 - [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
+- [EKS Zonal Shift](https://docs.aws.amazon.com/eks/latest/userguide/zone-shift.html)
 - [ECR Pull Through Cache](https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache.html)
 - [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/)
 - [TargetGroupBinding](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/targetgroupbinding/targetgroupbinding/)
