@@ -197,14 +197,58 @@ jobs:
       - name: Initialise the data layer's backend
         working-directory: 04-data-and-ai/terraform
         run: terraform init -input=false -backend-config=environments/sbx/backend-config.hcl
+      # The deploy role already reads Secrets Manager, so the store credential
+      # stays inside the OIDC boundary instead of becoming a repository secret.
+      - name: Read where this deployment's external secrets come from
+        id: store
+        working-directory: 06-applications
+        run: |
+          set -euo pipefail
+          store=$(aws secretsmanager get-secret-value --secret-id ci-credential-store \
+                    --query SecretString --output text 2>/dev/null) || store=""
+          if [ -z "$store" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No credential store configured - the external secrets can be asserted but not seeded. See 06-applications/README.md, Seeding from CI."
+            exit 0
+          fi
+          jq -er '.sources_yaml' <<<"$store" > sbx/secrets-sources.yaml
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - if: steps.store.outputs.configured == 'true'
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+        with:
+          version: "2.43.0"
+      # The token is read per step rather than exported to the job, so it stays
+      # a shell variable and never reaches $GITHUB_ENV on the runner's disk.
       - name: Seed every secret that is still empty
         working-directory: 06-applications
-        run: ./scripts/seed-secrets.sh sbx
+        env:
+          STORE: ${{ steps.store.outputs.configured }}
+        run: |
+          set -euo pipefail
+          if [ "$STORE" = "true" ]; then
+            OP_SERVICE_ACCOUNT_TOKEN=$(aws secretsmanager get-secret-value \
+              --secret-id ci-credential-store --query SecretString --output text \
+              | jq -er '.service_account_token')
+            export OP_SERVICE_ACCOUNT_TOKEN
+          fi
+          ./scripts/seed-secrets.sh sbx
       # Seeding is a no-op when nothing is empty, so on its own the job asserts
       # nothing. --check exits non-zero if a required secret still has no value.
       - name: Assert every required secret has a value
         working-directory: 06-applications
         run: ./scripts/seed-secrets.sh sbx --check
+      # --check probes a source only for a secret that is empty, so a seeded
+      # environment passes it whether or not the store is still reachable.
+      - name: Prove every external source still resolves
+        if: steps.store.outputs.configured == 'true'
+        working-directory: 06-applications
+        run: |
+          set -euo pipefail
+          OP_SERVICE_ACCOUNT_TOKEN=$(aws secretsmanager get-secret-value \
+            --secret-id ci-credential-store --query SecretString --output text \
+            | jq -er '.service_account_token')
+          export OP_SERVICE_ACCOUNT_TOKEN
+          ./scripts/seed-secrets.sh sbx --verify-sources
 
   compute:
     # data-and-ai too: 05-compute reads data.terraform_remote_state.data_and_ai

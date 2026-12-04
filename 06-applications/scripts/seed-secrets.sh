@@ -18,9 +18,16 @@
 #   ./scripts/seed-secrets.sh <env> --check    report only, write nothing
 #   ./scripts/seed-secrets.sh <env> --force    rewrite values that already exist
 #   ./scripts/seed-secrets.sh <env> --only X   act on one secret
+#   ./scripts/seed-secrets.sh <env> --verify-sources
+#                                              prove every external source
+#                                              resolves; report only
 #
 # --check exits non-zero when a required secret has no value, so it can be run
-# after a deploy to find out whether this step was ever done.
+# after a deploy to find out whether this step was ever done. It probes an
+# external source only when the secret it fills is empty, so an environment
+# that is already seeded says nothing about whether the store is still
+# reachable. --verify-sources probes every one of them and is the question
+# "could this environment be rebuilt from the store today?".
 #######################################
 
 set -euo pipefail
@@ -35,18 +42,20 @@ warn()  { echo -e "${YELLOW}[!]${NC} $1"; }
 error() { echo -e "${RED}[x]${NC} $1" >&2; exit 1; }
 info()  { echo -e "${BLUE}[i]${NC} $1"; }
 
-ENV=""; CHECK=false; FORCE=false; ONLY=""
+ENV=""; CHECK=false; FORCE=false; ONLY=""; VERIFY=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --check) CHECK=true; shift ;;
+    # Reporting only, so it implies --check rather than sitting beside it.
+    --verify-sources) VERIFY=true; CHECK=true; shift ;;
     --force) FORCE=true; shift ;;
     --only)  ONLY="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
     -*) error "Unknown option: $1" ;;
     *) ENV="$1"; shift ;;
   esac
 done
-[[ -n "$ENV" ]] || error "Usage: $0 <env> [--check] [--force] [--only <name>]"
+[[ -n "$ENV" ]] || error "Usage: $0 <env> [--check] [--verify-sources] [--force] [--only <name>]"
 
 MANIFEST="${APPS_DIR}/secrets.yaml"
 SOURCES="${APPS_DIR}/${ENV}/secrets-sources.yaml"
@@ -210,7 +219,7 @@ while read -r e; do
   PLAN+=("${name}|${kind}|${sid}|${state}|${tier}")
 
   # An external value we cannot fetch is a problem now, not halfway through.
-  if [[ "$kind" == "external" && ( "$state" == "empty" || "$FORCE" == "true" ) ]]; then
+  if [[ "$kind" == "external" && ( "$state" == "empty" || "$FORCE" == "true" || "$VERIFY" == "true" ) ]]; then
     src=$(field "$e" '.source')
     if ! read_external "$src" >/dev/null 2>&1; then
       if [[ "$optional" == "true" ]]; then
@@ -256,10 +265,24 @@ if $CHECK; then
     report_one "s3-secret-access-key" "$S3_SECRET_ARN"
   fi
   echo ""
+  # Collected above but, before this, only ever printed on the seeding path:
+  # check mode reported a secret as empty without saying it was also unfetchable.
+  if (( ${#PROBLEMS[@]} > 0 )); then
+    warn "Sources that did not resolve:"
+    for p in "${PROBLEMS[@]}"; do echo "    - $p"; done
+    echo ""
+  fi
   if (( missing > 0 )); then
     error "${missing} secret(s) have no value. Run without --check to seed them."
   fi
-  log "Every secret in the inventory has a value."
+  if (( ${#PROBLEMS[@]} > 0 )); then
+    error "${#PROBLEMS[@]} external source(s) could not be read."
+  fi
+  if $VERIFY; then
+    log "Every external source resolved, and every secret has a value."
+  else
+    log "Every secret in the inventory has a value."
+  fi
   exit 0
 fi
 

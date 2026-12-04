@@ -56,6 +56,63 @@ entry is only a declaration until the workflow copies the image.
 secret is still empty, so it also answers "was this environment ever seeded?"
 long after the fact.
 
+## Seeding from CI
+
+Step 6 above is the workstation route. The deploy workflow runs the same script
+on every apply, and for a deployment to be reconstructible from this repository
+it has to be able to do the whole of it — including the secrets whose values
+come from outside, which it can only fetch if it is told where they live and
+given something to authenticate with.
+
+Both travel in one Secrets Manager secret, `ci-credential-store`, created by
+`04-data-and-ai` and filled in by hand once:
+
+```json
+{
+  "service_account_token": "<credential-store token>",
+  "sources_yaml": "sources:\n  acr:\n    username: \"op://<VAULT>/<ITEM>/username\"\n    ..."
+}
+```
+
+- `sources_yaml` is the content of `<env>/secrets-sources.yaml`, the file step 6
+  asks you to write. It names locations in the store rather than holding values.
+  It lives here rather than in the repository so that no single deployment's
+  vault layout is committed to a forkable template.
+- `service_account_token` is read into the job's environment as
+  `OP_SERVICE_ACCOUNT_TOKEN`. Scope the account to read-only on the one vault
+  holding the items `sources_yaml` names, and nothing else.
+
+Nothing is stored on the GitHub side. The deploy role already reads Secrets
+Manager, so the credential stays behind the same branch-scoped OIDC boundary as
+the rest of the deployment instead of becoming a repository secret that every
+other workflow could also read.
+
+With `ci-credential-store` absent the job still runs: it seeds what it can
+generate itself, asserts the inventory, and emits a warning that the external
+secrets cannot be seeded. That is the state to leave it in until the token
+exists — the deploy does not break, it just cannot rebuild everything.
+
+### Proving it still works
+
+A seeded environment passes `--check` whether or not the store is reachable,
+because `--check` only probes a source when the secret it fills is empty. The
+last step of the job therefore runs:
+
+```bash
+./scripts/seed-secrets.sh <env> --verify-sources
+```
+
+which resolves every external source, writes nothing, and exits non-zero if any
+of them fails. It is the step that answers "could this environment be rebuilt
+from the store today?", and it is the reason an expired token or a moved vault
+item is found on the next deploy rather than during a recovery.
+
+### Pointing it at a different store
+
+`resolve_ref()` sends a reference beginning with `op://` to the 1Password CLI
+and returns anything else literally, so another store needs only its own
+references in `sources_yaml` and its own client installed in the job.
+
 ## Branch Model
 
 | Branch | Purpose | Contains |

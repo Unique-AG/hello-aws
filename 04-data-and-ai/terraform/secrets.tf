@@ -458,3 +458,19 @@ resource "aws_secretsmanager_secret" "google_search_api_key" {
 
   tags = { Name = "google-search-api-key", Purpose = "search" }
 }
+
+# ---------------------------------------------------------------------------
+# Credential store — how the pipeline reaches the external secrets
+# ---------------------------------------------------------------------------
+# The one credential placed by hand; everything else derives from it.
+# Shape and setup: 06-applications/README.md, "Seeding from CI".
+
+resource "aws_secretsmanager_secret" "ci_credential_store" {
+  #checkov:skip=CKV2_AWS_57: see docs/security-baseline.md
+  name                    = "ci-credential-store"
+  description             = "Credential-store access for the deploy pipeline (seed script only)"
+  recovery_window_in_days = var.secrets_recovery_window_days
+  kms_key_id              = local.infrastructure.kms_key_secrets_manager_arn
+
+  tags = { Name = "ci-credential-store", Purpose = "ci" }
+}
