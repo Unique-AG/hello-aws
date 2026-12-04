@@ -131,7 +131,9 @@ Two routes, then:
 
 - **Resolve before the job.** Build `sources_yaml` with the values already in
   it. Nothing in the script changes, and the credential store is whatever
-  produced that content.
+  produced that content. Note what this costs: the job writes `sources_yaml`
+  into the checkout for the script to read, so on this route the values sit on
+  the runner's disk until the job's last step deletes them. References do not.
 - **Teach the resolver.** Add a branch to `resolve_ref()` for the new scheme
   that invokes the client and returns non-zero when it cannot read a
   reference. The non-zero matters: `read_external` turns it into a preflight

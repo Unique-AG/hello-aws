@@ -142,15 +142,21 @@ gen_litellm_key() {
 SOURCES_PRESENT=false
 [[ -f "$SOURCES" ]] && SOURCES_PRESENT=true
 
-# Reads one external secret as JSON. Only 1Password's op:// is understood; a
-# value in any other shape is returned as-is, so the file can be generated with
-# the values already in it. Another reference syntax needs a branch here.
+# One line a caller can print. The CLI quotes the reference back in its errors
+# and this repository's workflow logs are public, so the reference comes out.
+SOURCE_ERR=$(mktemp)
+trap 'rm -f "$SOURCE_ERR"' EXIT
+reason() { sed -E 's#op://[^[:space:]"'"'"']*#op://<redacted>#g' "$SOURCE_ERR" | head -1; }
+
+# Only 1Password's op:// is resolved; any other value is returned as-is.
+# Another reference syntax needs a branch here.
 resolve_ref() {
-  local ref="$1"
-  [[ -n "$ref" && "$ref" != "null" ]] || return 1
+  local ref="$1" out
+  [[ -n "$ref" && "$ref" != "null" ]] || { echo "no reference given" >&2; return 1; }
   if [[ "$ref" == op://* ]]; then
-    command -v op &>/dev/null || return 1
-    op read "$ref" 2>/dev/null || return 1
+    command -v op &>/dev/null || { echo "the 1Password CLI is not installed" >&2; return 1; }
+    out=$(op read "$ref" 2>"$SOURCE_ERR") || { reason >&2; return 1; }
+    printf '%s' "$out"
   else
     printf '%s' "$ref"
   fi
@@ -223,17 +229,20 @@ while read -r e; do
   # An external value we cannot fetch is a problem now, not halfway through.
   if [[ "$kind" == "external" && ( "$state" == "empty" || "$FORCE" == "true" || "$VERIFY" == "true" ) ]]; then
     src=$(field "$e" '.source')
-    if ! read_external "$src" >/dev/null 2>&1; then
+    # stderr, not /dev/null: "did not resolve" is not something anyone can act
+    # on. resolve_ref has already taken the reference out of it.
+    if ! why=$(read_external "$src" 2>&1 >/dev/null); then
+      why=$(head -1 <<<"$why")
       if [[ "$optional" == "true" ]]; then
         # Outside verify mode a named-but-unreadable optional source still only
         # warns, so a seeding run is not stopped by a secret it may leave empty.
         if $VERIFY && has_source "$src"; then
-          PROBLEMS+=("${name}: source '${src}' is named in ${ENV}/secrets-sources.yaml but did not resolve")
+          PROBLEMS+=("${name}: source '${src}' is named in ${ENV}/secrets-sources.yaml but did not resolve${why:+ — ${why}}")
         else
           warn "${name}: no source configured (optional) — will be left empty"
         fi
       else
-        PROBLEMS+=("${name}: cannot read from source '${src}'. Add it to ${ENV}/secrets-sources.yaml")
+        PROBLEMS+=("${name}: cannot read from source '${src}'${why:+ — ${why}}. Add it to ${ENV}/secrets-sources.yaml")
       fi
     fi
   fi

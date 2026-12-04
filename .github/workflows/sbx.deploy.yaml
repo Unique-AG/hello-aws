@@ -213,7 +213,8 @@ jobs:
           elif grep -q ResourceNotFoundException "$err"; then
             store=""
           else
-            cat "$err" >&2
+            # This repository's workflow logs are public.
+            sed -E 's#arn:aws[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g' "$err" >&2
             exit 1
           fi
           if [ -z "$store" ]; then
@@ -259,6 +260,12 @@ jobs:
             | jq -er '.service_account_token')
           export OP_SERVICE_ACCOUNT_TOKEN
           ./scripts/seed-secrets.sh sbx --verify-sources
+      # The map is read from a path in the checkout, and under the pre-resolved
+      # route it holds values rather than references, so it does not outlive us.
+      - name: Take the source map back out of the workspace
+        if: always()
+        working-directory: 06-applications
+        run: rm -f sbx/secrets-sources.yaml
 
   compute:
     # data-and-ai too: 05-compute reads data.terraform_remote_state.data_and_ai
