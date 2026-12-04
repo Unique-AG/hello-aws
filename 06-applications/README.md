@@ -102,10 +102,15 @@ last step of the job therefore runs:
 ./scripts/seed-secrets.sh <env> --verify-sources
 ```
 
-which resolves every external source, writes nothing, and exits non-zero if any
-of them fails. It is the step that answers "could this environment be rebuilt
-from the store today?", and it is the reason an expired token or a moved vault
-item is found on the next deploy rather than during a recovery.
+which resolves every source `sources_yaml` names, writes nothing, and exits
+non-zero if any of them fails. It is the step that answers "could this
+environment be rebuilt from the store today?", and it is the reason an expired
+token or a moved vault item is found on the next deploy rather than during a
+recovery.
+
+An optional secret left out of `sources_yaml` is a choice and passes. One that
+is named and does not resolve fails, here only: a seeding run still warns and
+carries on, so a secret it may legitimately leave empty cannot stop it.
 
 ### Pointing it at a different store
 

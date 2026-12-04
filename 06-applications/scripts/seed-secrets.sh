@@ -26,7 +26,8 @@
 # after a deploy to find out whether this step was ever done. It probes an
 # external source only when the secret it fills is empty, so an environment
 # that is already seeded says nothing about whether the store is still
-# reachable. --verify-sources probes every one of them and is the question
+# reachable. --verify-sources probes every source the file names — an optional
+# secret left out of it is a choice rather than a fault — and is the question
 # "could this environment be rebuilt from the store today?".
 #######################################
 
@@ -50,7 +51,7 @@ while [[ $# -gt 0 ]]; do
     --verify-sources) VERIFY=true; CHECK=true; shift ;;
     --force) FORCE=true; shift ;;
     --only)  ONLY="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     -*) error "Unknown option: $1" ;;
     *) ENV="$1"; shift ;;
   esac
@@ -161,6 +162,13 @@ resolve_ref() {
   fi
 }
 
+# Whether the file names this source at all. An optional secret with no entry
+# is a choice, not a fault; one that is named and will not resolve is a fault.
+has_source() {
+  $SOURCES_PRESENT || return 1
+  [[ "$(yq -r ".sources.${1} | type" "$SOURCES" 2>/dev/null)" != "!!null" ]]
+}
+
 # A source is either one reference, or a map of field name to reference, which
 # is assembled into a JSON object because that is the shape those secrets take.
 read_external() {
@@ -223,7 +231,13 @@ while read -r e; do
     src=$(field "$e" '.source')
     if ! read_external "$src" >/dev/null 2>&1; then
       if [[ "$optional" == "true" ]]; then
-        warn "${name}: no source configured (optional) — will be left empty"
+        # Outside verify mode a named-but-unreadable optional source still only
+        # warns, so a seeding run is not stopped by a secret it may leave empty.
+        if $VERIFY && has_source "$src"; then
+          PROBLEMS+=("${name}: source '${src}' is named in ${ENV}/secrets-sources.yaml but did not resolve")
+        else
+          warn "${name}: no source configured (optional) — will be left empty"
+        fi
       else
         PROBLEMS+=("${name}: cannot read from source '${src}'. Add it to ${ENV}/secrets-sources.yaml")
       fi
@@ -279,7 +293,7 @@ if $CHECK; then
     error "${#PROBLEMS[@]} external source(s) could not be read."
   fi
   if $VERIFY; then
-    log "Every external source resolved, and every secret has a value."
+    log "Every source this deployment names resolved, and every secret has a value."
   else
     log "Every secret in the inventory has a value."
   fi
