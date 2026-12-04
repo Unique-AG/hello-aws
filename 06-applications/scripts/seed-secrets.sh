@@ -148,11 +148,15 @@ if [[ -f "$SOURCES" ]]; then
     || error "${ENV}/secrets-sources.yaml does not parse, or names no sources"
 fi
 
-# One line a caller can print. The CLI quotes the reference back in its errors
-# and this repository's workflow logs are public, so the reference comes out.
+# One line a caller can print. This repository's workflow logs are public and
+# the CLI echoes the reference back, spaces and all, so redact it by value.
 SOURCE_ERR=$(mktemp)
 trap 'rm -f "$SOURCE_ERR"' EXIT
-reason() { sed -E 's#op://[^[:space:]"'"'"']*#op://<redacted>#g' "$SOURCE_ERR" | head -1; }
+reason() {
+  local line; line=$(head -1 "$SOURCE_ERR")
+  if [[ -n "${1:-}" ]]; then line=${line//"$1"/op://<redacted>}; fi
+  sed -E 's#op://[^[:space:]"'"'"']*#op://<redacted>#g' <<<"$line"
+}
 
 # Only 1Password's op:// is resolved; any other value is returned as-is.
 # Another reference syntax needs a branch here.
@@ -161,7 +165,7 @@ resolve_ref() {
   [[ -n "$ref" && "$ref" != "null" ]] || { echo "no reference given" >&2; return 1; }
   if [[ "$ref" == op://* ]]; then
     command -v op &>/dev/null || { echo "the 1Password CLI is not installed" >&2; return 1; }
-    out=$(op read "$ref" 2>"$SOURCE_ERR") || { reason >&2; return 1; }
+    out=$(op read "$ref" 2>"$SOURCE_ERR") || { reason "$ref" >&2; return 1; }
     printf '%s' "$out"
   else
     printf '%s' "$ref"
