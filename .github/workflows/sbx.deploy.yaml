@@ -176,7 +176,10 @@ jobs:
   # workstation. Default mode fills only what is still empty, so a re-run never
   # rewrites a live credential.
   seed-secrets:
-    needs: data-and-ai
+    # compute creates acr-credentials, a destination here, then its first apply
+    # on a fresh ACR account fails — so this orders after compute, not on it.
+    needs: [data-and-ai, compute]
+    if: ${{ always() && needs.data-and-ai.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -197,14 +200,83 @@ jobs:
       - name: Initialise the data layer's backend
         working-directory: 04-data-and-ai/terraform
         run: terraform init -input=false -backend-config=environments/sbx/backend-config.hcl
+      # The deploy role already reads Secrets Manager, so the store credential
+      # stays inside the OIDC boundary instead of becoming a repository secret.
+      - name: Read where this deployment's external secrets come from
+        id: store
+        working-directory: 06-applications
+        run: |
+          set -euo pipefail
+          err=$(mktemp)
+          # Only "not there" means unconfigured. Discarding stderr would make a
+          # denial or a throttle look the same and take the degraded path too.
+          if store=$(aws secretsmanager get-secret-value --secret-id ci-credential-store \
+                       --query SecretString --output text 2>"$err"); then
+            :
+          elif grep -q ResourceNotFoundException "$err"; then
+            store=""
+          else
+            # This repository's workflow logs are public.
+            sed -E 's#arn:aws[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g' "$err" >&2
+            exit 1
+          fi
+          if [ -z "$store" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No credential store configured - the external secrets cannot be seeded. An environment whose required ones are not already populated stops before writing. See 06-applications/README.md, Seeding from CI."
+            exit 0
+          fi
+          jq -er '.sources_yaml' <<<"$store" > sbx/secrets-sources.yaml
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+      - if: steps.store.outputs.configured == 'true'
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+        with:
+          version: "2.43.0"
+      # The token is read per step rather than exported to the job, so it stays
+      # a shell variable and never reaches $GITHUB_ENV on the runner's disk.
       - name: Seed every secret that is still empty
         working-directory: 06-applications
-        run: ./scripts/seed-secrets.sh sbx
+        env:
+          STORE_CONFIGURED: ${{ steps.store.outputs.configured }}
+        run: |
+          set -euo pipefail
+          if [ "$STORE_CONFIGURED" = "true" ]; then
+            err=$(mktemp)
+            store=$(aws secretsmanager get-secret-value --secret-id ci-credential-store \
+                      --query SecretString --output text 2>"$err") || {
+              sed -E 's#arn:aws[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g' "$err" >&2
+              exit 1
+            }
+            OP_SERVICE_ACCOUNT_TOKEN=$(jq -er '.service_account_token' <<<"$store")
+            export OP_SERVICE_ACCOUNT_TOKEN
+          fi
+          ./scripts/seed-secrets.sh sbx
       # Seeding is a no-op when nothing is empty, so on its own the job asserts
       # nothing. --check exits non-zero if a required secret still has no value.
       - name: Assert every required secret has a value
         working-directory: 06-applications
         run: ./scripts/seed-secrets.sh sbx --check
+      # --check probes a source only for a secret that is empty, so a seeded
+      # environment passes it whether or not the store is still reachable.
+      - name: Prove every external source still resolves
+        if: steps.store.outputs.configured == 'true'
+        working-directory: 06-applications
+        run: |
+          set -euo pipefail
+          err=$(mktemp)
+          store=$(aws secretsmanager get-secret-value --secret-id ci-credential-store \
+                    --query SecretString --output text 2>"$err") || {
+            sed -E 's#arn:aws[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g' "$err" >&2
+            exit 1
+          }
+          OP_SERVICE_ACCOUNT_TOKEN=$(jq -er '.service_account_token' <<<"$store")
+          export OP_SERVICE_ACCOUNT_TOKEN
+          ./scripts/seed-secrets.sh sbx --verify-sources
+      # The map is read from a path in the checkout, and under the pre-resolved
+      # route it holds values rather than references, so it does not outlive us.
+      - name: Take the source map back out of the workspace
+        if: always()
+        working-directory: 06-applications
+        run: rm -f sbx/secrets-sources.yaml
 
   compute:
     # data-and-ai too: 05-compute reads data.terraform_remote_state.data_and_ai

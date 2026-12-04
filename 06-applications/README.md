@@ -56,6 +56,100 @@ entry is only a declaration until the workflow copies the image.
 secret is still empty, so it also answers "was this environment ever seeded?"
 long after the fact.
 
+## Seeding from CI
+
+Step 6 above is the workstation route. The deploy workflow runs the same script
+on every apply, and for a deployment to be reconstructible from this repository
+it has to be able to do the whole of it — including the secrets whose values
+come from outside, which it can only fetch if it is told where they live and
+given something to authenticate with.
+
+Both travel in one Secrets Manager secret, `ci-credential-store`, created by
+`04-data-and-ai` and filled in by hand once:
+
+```json
+{
+  "service_account_token": "<credential-store token>",
+  "sources_yaml": "sources:\n  acr:\n    username: \"op://<VAULT>/<ITEM>/username\"\n    ..."
+}
+```
+
+- `sources_yaml` is the content of `<env>/secrets-sources.yaml`, the file step 6
+  asks you to write. It names locations in the store rather than holding values.
+  It lives here rather than in the repository so that no single deployment's
+  vault layout is committed to a forkable template.
+- `service_account_token` is read into the job's environment as
+  `OP_SERVICE_ACCOUNT_TOKEN`. Scope the account to read-only on the one vault
+  holding the items `sources_yaml` names, and nothing else.
+
+Nothing is stored on the GitHub side. The deploy role already reads Secrets
+Manager, so the credential stays behind the same branch-scoped OIDC boundary as
+the rest of the deployment instead of becoming a repository secret that every
+other workflow could also read.
+
+With `ci-credential-store` absent the job still runs, and what follows depends
+on the environment:
+
+- **Already seeded.** The required external secrets — `acr-credentials` and
+  `argocd-github-app` — hold values, so nothing probes their sources. The job
+  seeds whatever is still empty and can be generated, asserts the inventory,
+  and warns. A safe state to sit in until the secret exists.
+- **Not yet seeded.** One of those two is empty, its source cannot be read, and
+  the run stops before writing anything rather than leave an environment half
+  seeded. A first deploy needs `ci-credential-store` in place.
+
+### The first deploy with ACR
+
+`05-compute` creates the `acr-credentials` container and, in the same apply, the
+ECR pull-through rules that read it — so on a fresh account that apply fails
+after creating the container but before anything can fill it (see
+`05-compute/README.md`). The seeding job therefore runs **after** compute but is
+not gated on compute succeeding: the first deploy goes red at compute with the
+credential written, and the next one converges. Gating on success instead would
+leave the credential permanently unwritable, because every rerun fails at the
+same point.
+
+### Proving it still works
+
+A seeded environment passes `--check` whether or not the store is reachable,
+because `--check` only probes a source when the secret it fills is empty. The
+last step of the job therefore runs:
+
+```bash
+./scripts/seed-secrets.sh <env> --verify-sources
+```
+
+which resolves every source `sources_yaml` names, writes nothing, and exits
+non-zero if any of them fails. It is the step that answers "could this
+environment be rebuilt from the store today?", and it is the reason an expired
+token or a moved vault item is found on the next deploy rather than during a
+recovery.
+
+An optional secret left out of `sources_yaml` is a choice and passes. One that
+is named and does not resolve fails, here only: a seeding run still warns and
+carries on, so a secret it may legitimately leave empty cannot stop it.
+
+### Pointing it at a different store
+
+`resolve_ref()` sends a reference beginning with `op://` to the 1Password CLI
+and **returns anything else unchanged**. That fallback is a literal value, not
+a second reference syntax: put another store's references in `sources_yaml`
+without doing anything else and seeding writes the reference text into Secrets
+Manager as though it were the credential. Installing that store's client does
+not change this, because nothing calls it.
+
+Two routes, then:
+
+- **Resolve before the job.** Build `sources_yaml` with the values already in
+  it. Nothing in the script changes, and the credential store is whatever
+  produced that content. Note what this costs: the job writes `sources_yaml`
+  into the checkout for the script to read, so on this route the values sit on
+  the runner's disk until the job's last step deletes them. References do not.
+- **Teach the resolver.** Add a branch to `resolve_ref()` for the new scheme
+  that invokes the client and returns non-zero when it cannot read a
+  reference. The non-zero matters: `read_external` turns it into a preflight
+  problem, and without it an unreadable reference becomes a literal again.
+
 ## Branch Model
 
 | Branch | Purpose | Contains |
