@@ -10,8 +10,8 @@
 # What it seeds is declared in secrets.yaml, not in the control flow below, so
 # the inventory can be read and reviewed on its own. External values are
 # fetched at run time from the store named in <env>/secrets-sources.yaml, which
-# is not committed; nothing secret is written to disk or passed on a command
-# line.
+# is not committed. This script writes no secret to disk and passes none on a
+# command line.
 #
 # Usage:
 #   ./scripts/seed-secrets.sh <env>            seed whatever is still empty
@@ -140,7 +140,13 @@ gen_litellm_key() {
 # External sources
 #######################################
 SOURCES_PRESENT=false
-[[ -f "$SOURCES" ]] && SOURCES_PRESENT=true
+if [[ -f "$SOURCES" ]]; then
+  SOURCES_PRESENT=true
+  # A file yq cannot read makes every source look absent rather than broken,
+  # which is the one answer this script must not give about a store.
+  yq -e '.sources | type == "!!map"' "$SOURCES" >/dev/null 2>&1 \
+    || error "${ENV}/secrets-sources.yaml does not parse, or names no sources"
+fi
 
 # One line a caller can print. The CLI quotes the reference back in its errors
 # and this repository's workflow logs are public, so the reference comes out.
