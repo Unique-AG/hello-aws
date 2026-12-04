@@ -147,9 +147,9 @@ gen_litellm_key() {
 SOURCES_PRESENT=false
 [[ -f "$SOURCES" ]] && SOURCES_PRESENT=true
 
-# Reads one external secret as JSON. The reference syntax is the credential
-# store's own; only 1Password's op:// is understood here, and anything else is
-# treated as a literal value so a fork can point this at something different.
+# Reads one external secret as JSON. Only 1Password's op:// is understood; a
+# value in any other shape is returned as-is, so the file can be generated with
+# the values already in it. Another reference syntax needs a branch here.
 resolve_ref() {
   local ref="$1"
   [[ -n "$ref" && "$ref" != "null" ]] || return 1

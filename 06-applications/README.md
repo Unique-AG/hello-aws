@@ -110,8 +110,21 @@ item is found on the next deploy rather than during a recovery.
 ### Pointing it at a different store
 
 `resolve_ref()` sends a reference beginning with `op://` to the 1Password CLI
-and returns anything else literally, so another store needs only its own
-references in `sources_yaml` and its own client installed in the job.
+and **returns anything else unchanged**. That fallback is a literal value, not
+a second reference syntax: put another store's references in `sources_yaml`
+without doing anything else and seeding writes the reference text into Secrets
+Manager as though it were the credential. Installing that store's client does
+not change this, because nothing calls it.
+
+Two routes, then:
+
+- **Resolve before the job.** Build `sources_yaml` with the values already in
+  it. Nothing in the script changes, and the credential store is whatever
+  produced that content.
+- **Teach the resolver.** Add a branch to `resolve_ref()` for the new scheme
+  that invokes the client and returns non-zero when it cannot read a
+  reference. The non-zero matters: `read_external` turns it into a preflight
+  problem, and without it an unreadable reference becomes a literal again.
 
 ## Branch Model
 

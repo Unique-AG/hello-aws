@@ -208,7 +208,7 @@ jobs:
                     --query SecretString --output text 2>/dev/null) || store=""
           if [ -z "$store" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::No credential store configured - the external secrets can be asserted but not seeded. See 06-applications/README.md, Seeding from CI."
+            echo "::warning::No credential store configured - the external secrets cannot be seeded, and on an environment that has none yet the run stops before writing. See 06-applications/README.md, Seeding from CI."
             exit 0
           fi
           jq -er '.sources_yaml' <<<"$store" > sbx/secrets-sources.yaml
