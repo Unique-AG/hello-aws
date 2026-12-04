@@ -326,7 +326,8 @@ secrets_recovery_window_days = 30  # sbx: 0
 
 ### Seed Script Support
 - `aws_region`, `postgresql_databases`
-- `secret_arns` (consolidated map of every secret ARN this layer creates)
+- `secret_arns` (ARNs for the secrets `06-applications/secrets.yaml` addresses by
+  `ref:`; ones it addresses by their literal `id:` need no entry here)
 - `psql_connection_string_secret_arns` (map of database key to connection string secret ARN)
 
 ### VPC Endpoints
