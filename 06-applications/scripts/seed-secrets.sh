@@ -162,11 +162,11 @@ resolve_ref() {
   fi
 }
 
-# Whether the file names this source at all. An optional secret with no entry
-# is a choice, not a fault; one that is named and will not resolve is a fault.
+# Whether the file names this source at all. Key membership, not the value's
+# type: a key written and left empty is a mistake, where leaving it out is not.
 has_source() {
   $SOURCES_PRESENT || return 1
-  [[ "$(yq -r ".sources.${1} | type" "$SOURCES" 2>/dev/null)" != "!!null" ]]
+  [[ "$(yq -r ".sources | has(\"${1}\")" "$SOURCES" 2>/dev/null)" == "true" ]]
 }
 
 # A source is either one reference, or a map of field name to reference, which

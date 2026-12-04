@@ -176,8 +176,8 @@ jobs:
   # workstation. Default mode fills only what is still empty, so a re-run never
   # rewrites a live credential.
   seed-secrets:
-    # compute too: acr-credentials is created there, and until this job could
-    # fetch its value it never tried to write it. Nothing waits on this job.
+    # compute too: it creates acr-credentials, one of this job's destinations.
+    # Nothing waits on this job, so the edge costs ordering and no capability.
     needs: [data-and-ai, compute]
     runs-on: ubuntu-latest
     steps:
