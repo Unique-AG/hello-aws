@@ -193,7 +193,9 @@ read_external() {
       out="{}"
       for k in $(yq -r ".sources.${key} | keys | .[]" "$SOURCES" 2>/dev/null); do
         v=$(resolve_ref "$(yq -r ".sources.${key}.${k}" "$SOURCES")") || return 1
-        out=$(jq -c --arg k "$k" --arg v "$v" '. + {($k): $v}' <<<"$out")
+        # Through the environment like the password below, never argv: a
+        # command line is readable by every other process while jq runs.
+        out=$(V="$v" jq -c --arg k "$k" '. + {($k): env.V}' <<<"$out")
         unset v
       done
       [[ "$out" != "{}" ]] || return 1
@@ -448,8 +450,8 @@ if [[ -n "$LITELLM_CHAT_KEY" && -f "$LITELLM_OVERLAY" ]]; then
       warn "azure-openai-endpoint-definitions: no models found in $(basename "$LITELLM_OVERLAY") — left empty"
       LEFT_EMPTY=$((LEFT_EMPTY+1))
     else
-      jq -n --arg key "$LITELLM_CHAT_KEY" --arg region "$AWS_REGION" --argjson models "$MODELS" \
-        '[{endpoint:"http://litellm.unique.svc:4000", key:$key, location:$region,
+      KEY="$LITELLM_CHAT_KEY" jq -n --arg region "$AWS_REGION" --argjson models "$MODELS" \
+        '[{endpoint:"http://litellm.unique.svc:4000", key:env.KEY, location:$region,
            models: ($models | map(
              # node-chat keys its endpoint config on "<modelName>-<modelVersion>", so a
              # date-versioned Azure-style name has to be split back apart to match.
