@@ -211,7 +211,7 @@ read_external() {
 PLAN=()        # name|kind|id|state      state: empty | populated | unresolved
 PROBLEMS=()
 
-while read -r e; do
+while IFS= read -r e; do
   [[ -n "$e" ]] || continue
   name=$(field "$e" '.name'); kind=$(field "$e" '.kind')
   optional=$(field "$e" '.optional')
@@ -297,7 +297,7 @@ if $CHECK; then
   # reads as a deliberate omission and the secret it meant silently stays empty.
   if $VERIFY && [[ -z "$ONLY" ]] && $SOURCES_PRESENT; then
     known=$(yq -r '.secrets[] | select(.kind == "external") | .source' "$MANIFEST")
-    while read -r k; do
+    while IFS= read -r k; do
       [[ -n "$k" ]] || continue
       grep -qxF "$k" <<<"$known" \
         || PROBLEMS+=("${k}: named in ${ENV}/secrets-sources.yaml, but no secret in secrets.yaml reads it")
@@ -375,7 +375,7 @@ seed_one() {
   SEEDED=$((SEEDED+1))
 }
 
-while read -r e; do
+while IFS= read -r e; do
   [[ -n "$e" ]] || continue
   name=$(field "$e" '.name'); kind=$(field "$e" '.kind')
   [[ -n "$ONLY" && "$ONLY" != "$name" ]] && continue
@@ -503,7 +503,7 @@ echo ""
 info "Verifying ..."
 STILL_EMPTY=()
 
-while read -r e; do
+while IFS= read -r e; do
   [[ -n "$e" ]] || continue
   name=$(field "$e" '.name'); kind=$(field "$e" '.kind')
   [[ "$kind" == "derive" || "$kind" == "managed" ]] && continue
