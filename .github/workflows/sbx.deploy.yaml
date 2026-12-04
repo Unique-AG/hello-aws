@@ -176,7 +176,9 @@ jobs:
   # workstation. Default mode fills only what is still empty, so a re-run never
   # rewrites a live credential.
   seed-secrets:
-    needs: data-and-ai
+    # compute too: acr-credentials is created there, and until this job could
+    # fetch its value it never tried to write it. Nothing waits on this job.
+    needs: [data-and-ai, compute]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -237,9 +239,13 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$STORE" = "true" ]; then
-            OP_SERVICE_ACCOUNT_TOKEN=$(aws secretsmanager get-secret-value \
-              --secret-id ci-credential-store --query SecretString --output text \
-              | jq -er '.service_account_token')
+            err=$(mktemp)
+            store=$(aws secretsmanager get-secret-value --secret-id ci-credential-store \
+                      --query SecretString --output text 2>"$err") || {
+              sed -E 's#arn:aws[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g' "$err" >&2
+              exit 1
+            }
+            OP_SERVICE_ACCOUNT_TOKEN=$(jq -er '.service_account_token' <<<"$store")
             export OP_SERVICE_ACCOUNT_TOKEN
           fi
           ./scripts/seed-secrets.sh sbx
@@ -255,9 +261,13 @@ jobs:
         working-directory: 06-applications
         run: |
           set -euo pipefail
-          OP_SERVICE_ACCOUNT_TOKEN=$(aws secretsmanager get-secret-value \
-            --secret-id ci-credential-store --query SecretString --output text \
-            | jq -er '.service_account_token')
+          err=$(mktemp)
+          store=$(aws secretsmanager get-secret-value --secret-id ci-credential-store \
+                    --query SecretString --output text 2>"$err") || {
+            sed -E 's#arn:aws[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g' "$err" >&2
+            exit 1
+          }
+          OP_SERVICE_ACCOUNT_TOKEN=$(jq -er '.service_account_token' <<<"$store")
           export OP_SERVICE_ACCOUNT_TOKEN
           ./scripts/seed-secrets.sh sbx --verify-sources
       # The map is read from a path in the checkout, and under the pre-resolved

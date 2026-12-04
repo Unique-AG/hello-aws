@@ -462,7 +462,6 @@ resource "aws_secretsmanager_secret" "google_search_api_key" {
 # ---------------------------------------------------------------------------
 # Credential store — how the pipeline reaches the external secrets
 # ---------------------------------------------------------------------------
-# Shape and setup: 06-applications/README.md, "Seeding from CI".
 
 resource "aws_secretsmanager_secret" "ci_credential_store" {
   #checkov:skip=CKV2_AWS_57: see docs/security-baseline.md

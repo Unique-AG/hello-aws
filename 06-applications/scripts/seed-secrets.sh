@@ -281,9 +281,20 @@ if $CHECK; then
     report_one "s3-access-key-id"     "$S3_KEY_ARN"
     report_one "s3-secret-access-key" "$S3_SECRET_ARN"
   fi
+  # A key the inventory never asks for is never probed, so a typo in the map
+  # reads as a deliberate omission and the secret it meant silently stays empty.
+  if $VERIFY && [[ -z "$ONLY" ]] && $SOURCES_PRESENT; then
+    known=$(yq -r '.secrets[] | select(.kind == "external") | .source' "$MANIFEST")
+    while read -r k; do
+      [[ -n "$k" ]] || continue
+      grep -qxF "$k" <<<"$known" \
+        || PROBLEMS+=("${k}: named in ${ENV}/secrets-sources.yaml, but no secret in secrets.yaml reads it")
+    done < <(yq -r '.sources | keys | .[]' "$SOURCES" 2>/dev/null)
+  fi
+
   echo ""
   if (( ${#PROBLEMS[@]} > 0 )); then
-    warn "Sources that did not resolve:"
+    warn "Problems with this deployment's sources:"
     for p in "${PROBLEMS[@]}"; do echo "    - $p"; done
     echo ""
   fi
@@ -291,7 +302,7 @@ if $CHECK; then
     error "${missing} secret(s) have no value. Run without --check to seed them."
   fi
   if (( ${#PROBLEMS[@]} > 0 )); then
-    error "${#PROBLEMS[@]} external source(s) could not be read."
+    error "${#PROBLEMS[@]} problem(s) with the sources."
   fi
   if $VERIFY; then
     log "Every source this deployment names resolved, and every secret has a value."
