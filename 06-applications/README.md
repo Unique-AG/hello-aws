@@ -98,6 +98,17 @@ on the environment:
   the run stops before writing anything rather than leave an environment half
   seeded. A first deploy needs `ci-credential-store` in place.
 
+### The first deploy with ACR
+
+`05-compute` creates the `acr-credentials` container and, in the same apply, the
+ECR pull-through rules that read it — so on a fresh account that apply fails
+after creating the container but before anything can fill it (see
+`05-compute/README.md`). The seeding job therefore runs **after** compute but is
+not gated on compute succeeding: the first deploy goes red at compute with the
+credential written, and the next one converges. Gating on success instead would
+leave the credential permanently unwritable, because every rerun fails at the
+same point.
+
 ### Proving it still works
 
 A seeded environment passes `--check` whether or not the store is reachable,

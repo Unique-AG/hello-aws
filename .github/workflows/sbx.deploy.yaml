@@ -176,9 +176,10 @@ jobs:
   # workstation. Default mode fills only what is still empty, so a re-run never
   # rewrites a live credential.
   seed-secrets:
-    # compute too: it creates acr-credentials, one of this job's destinations.
-    # Nothing waits on this job, so the edge costs ordering and no capability.
+    # compute creates acr-credentials, a destination here, then its first apply
+    # on a fresh ACR account fails — so this orders after compute, not on it.
     needs: [data-and-ai, compute]
+    if: ${{ always() && needs.data-and-ai.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -235,10 +236,10 @@ jobs:
       - name: Seed every secret that is still empty
         working-directory: 06-applications
         env:
-          STORE: ${{ steps.store.outputs.configured }}
+          STORE_CONFIGURED: ${{ steps.store.outputs.configured }}
         run: |
           set -euo pipefail
-          if [ "$STORE" = "true" ]; then
+          if [ "$STORE_CONFIGURED" = "true" ]; then
             err=$(mktemp)
             store=$(aws secretsmanager get-secret-value --secret-id ci-credential-store \
                       --query SecretString --output text 2>"$err") || {
