@@ -462,7 +462,6 @@ resource "aws_secretsmanager_secret" "google_search_api_key" {
 # ---------------------------------------------------------------------------
 # Credential store — how the pipeline reaches the external secrets
 # ---------------------------------------------------------------------------
-# The one credential placed by hand; everything else derives from it.
 # Shape and setup: 06-applications/README.md, "Seeding from CI".
 
 resource "aws_secretsmanager_secret" "ci_credential_store" {

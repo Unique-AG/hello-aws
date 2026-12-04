@@ -19,16 +19,10 @@
 #   ./scripts/seed-secrets.sh <env> --force    rewrite values that already exist
 #   ./scripts/seed-secrets.sh <env> --only X   act on one secret
 #   ./scripts/seed-secrets.sh <env> --verify-sources
-#                                              prove every external source
-#                                              resolves; report only
+#                                              prove every named source resolves
 #
-# --check exits non-zero when a required secret has no value, so it can be run
-# after a deploy to find out whether this step was ever done. It probes an
-# external source only when the secret it fills is empty, so an environment
-# that is already seeded says nothing about whether the store is still
-# reachable. --verify-sources probes every source the file names — an optional
-# secret left out of it is a choice rather than a fault — and is the question
-# "could this environment be rebuilt from the store today?".
+# --check says whether this environment was ever seeded; --verify-sources says
+# whether it could be rebuilt from the store today. 06-applications/README.md.
 #######################################
 
 set -euo pipefail
@@ -51,7 +45,7 @@ while [[ $# -gt 0 ]]; do
     --verify-sources) VERIFY=true; CHECK=true; shift ;;
     --force) FORCE=true; shift ;;
     --only)  ONLY="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
     -*) error "Unknown option: $1" ;;
     *) ENV="$1"; shift ;;
   esac
@@ -279,8 +273,6 @@ if $CHECK; then
     report_one "s3-secret-access-key" "$S3_SECRET_ARN"
   fi
   echo ""
-  # Collected above but, before this, only ever printed on the seeding path:
-  # check mode reported a secret as empty without saying it was also unfetchable.
   if (( ${#PROBLEMS[@]} > 0 )); then
     warn "Sources that did not resolve:"
     for p in "${PROBLEMS[@]}"; do echo "    - $p"; done

@@ -204,11 +204,21 @@ jobs:
         working-directory: 06-applications
         run: |
           set -euo pipefail
-          store=$(aws secretsmanager get-secret-value --secret-id ci-credential-store \
-                    --query SecretString --output text 2>/dev/null) || store=""
+          err=$(mktemp)
+          # Only "not there" means unconfigured. Discarding stderr would make a
+          # denial or a throttle look the same and take the degraded path too.
+          if store=$(aws secretsmanager get-secret-value --secret-id ci-credential-store \
+                       --query SecretString --output text 2>"$err"); then
+            :
+          elif grep -q ResourceNotFoundException "$err"; then
+            store=""
+          else
+            cat "$err" >&2
+            exit 1
+          fi
           if [ -z "$store" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::No credential store configured - the external secrets cannot be seeded, and on an environment that has none yet the run stops before writing. See 06-applications/README.md, Seeding from CI."
+            echo "::warning::No credential store configured - the external secrets cannot be seeded. An environment whose required ones are not already populated stops before writing. See 06-applications/README.md, Seeding from CI."
             exit 0
           fi
           jq -er '.sources_yaml' <<<"$store" > sbx/secrets-sources.yaml

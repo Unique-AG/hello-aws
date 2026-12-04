@@ -87,10 +87,16 @@ Manager, so the credential stays behind the same branch-scoped OIDC boundary as
 the rest of the deployment instead of becoming a repository secret that every
 other workflow could also read.
 
-With `ci-credential-store` absent the job still runs: it seeds what it can
-generate itself, asserts the inventory, and emits a warning that the external
-secrets cannot be seeded. That is the state to leave it in until the token
-exists — the deploy does not break, it just cannot rebuild everything.
+With `ci-credential-store` absent the job still runs, and what follows depends
+on the environment:
+
+- **Already seeded.** The required external secrets — `acr-credentials` and
+  `argocd-github-app` — hold values, so nothing probes their sources. The job
+  seeds whatever is still empty and can be generated, asserts the inventory,
+  and warns. A safe state to sit in until the secret exists.
+- **Not yet seeded.** One of those two is empty, its source cannot be read, and
+  the run stops before writing anything rather than leave an environment half
+  seeded. A first deploy needs `ci-credential-store` in place.
 
 ### Proving it still works
 
