@@ -296,19 +296,18 @@ if $CHECK; then
   # A key the inventory never asks for is never probed, so a typo in the map
   # reads as a deliberate omission and the secret it meant silently stays empty.
   if $VERIFY && [[ -z "$ONLY" ]] && $SOURCES_PRESENT; then
-    known=$(yq -r '.secrets[] | select(.kind == "external") | .source' "$MANIFEST")
+    # Compared JSON-encoded, one line per key whatever it holds: raw output
+    # splits a key containing a newline into two that each match a real source.
+    known=$(yq -r '.secrets[] | select(.kind == "external") | .source' "$MANIFEST" | jq -R .)
     while IFS= read -r k; do
-      # An empty key is a key, not a blank line: a map with no keys at all
-      # lists nothing, so skipping this would hide the one that reads "".
-      if [[ -z "$k" ]]; then
+      # A map with no keys lists nothing, so this is a key that really is "".
+      if [[ "$k" == '""' ]]; then
         PROBLEMS+=("${ENV}/secrets-sources.yaml names a source with an empty key")
         continue
       fi
-      # --, or a key beginning with a dash is read as grep's own option and
-      # its remainder is matched as the pattern, which finds a real source.
       grep -qxF -- "$k" <<<"$known" \
         || PROBLEMS+=("${k}: named in ${ENV}/secrets-sources.yaml, but no secret in secrets.yaml reads it")
-    done < <(yq -r '.sources | keys | .[]' "$SOURCES" 2>/dev/null)
+    done < <(yq -o=json -I=0 '.sources | keys | .[]' "$SOURCES" 2>/dev/null)
   fi
 
   echo ""
