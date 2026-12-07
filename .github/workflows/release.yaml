@@ -10,6 +10,10 @@ on:
         description: 'Release version (YYYY.WW.P) — tags the tip of main'
         required: true
         type: string
+      ciso_exception:
+        description: 'Link to the CISO-approved load-test exception; publishes without a passing load test'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -162,6 +166,69 @@ jobs:
           echo "Validated by e2e-smoke run ${run_id} against deploy/sbx ${deploy_now}:"
           jq -c '.stats' "${work}/validation.json"
 
+      - name: Check the release passed its load test
+        # AWS-RES-20: the candidate is load-tested on the non-production
+        # installation before publication, or the CISO records an exception.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CISO_EXCEPTION: ${{ inputs.ciso_exception }}
+          CISO_EXCEPTION_HOST: ${{ vars.CISO_EXCEPTION_HOST }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${CISO_EXCEPTION:-}" ]]; then
+            # Checked by shape, not content: this gate cannot read the tracker,
+            # so it records a link a reader can follow instead of a free note.
+            if [[ ! "$CISO_EXCEPTION" =~ ^https://[A-Za-z0-9.-]+/[^[:space:]]+$ ]]; then
+              echo "::error::The CISO exception must be an https link to the comment recording it."
+              exit 1
+            fi
+            host="${CISO_EXCEPTION#https://}"; host="${host%%/*}"
+            if [[ -n "${CISO_EXCEPTION_HOST:-}" && "$host" != "$CISO_EXCEPTION_HOST" ]]; then
+              echo "::error::The CISO exception must be recorded on ${CISO_EXCEPTION_HOST}, not ${host}."
+              exit 1
+            fi
+            echo "RELEASE_LOAD_NOTE=Load test: published on a CISO exception, recorded at ${CISO_EXCEPTION}" >> "$GITHUB_ENV"
+            echo "::warning::Published on a CISO exception; there is no passing load test at ${TARGET}."
+            exit 0
+          fi
+
+          run_id=$(gh run list --workflow=load-test.yaml --commit "$TARGET" --limit 20 \
+            --json databaseId,conclusion,createdAt \
+            --jq '[.[] | select(.conclusion == "success")]
+                  | sort_by(.createdAt) | last | .databaseId // empty')
+          if [[ -z "$run_id" ]]; then
+            echo "::error::No successful load test at ${TARGET}. Run load-test.yaml against the candidate, or publish with a recorded CISO exception."
+            exit 1
+          fi
+          work=$(mktemp -d)
+          if ! gh run download "$run_id" -n load-validation -D "$work" 2>/dev/null; then
+            echo "::error::Load test run ${run_id} published no evidence."
+            exit 1
+          fi
+          deploy_now=$(git ls-remote origin refs/heads/deploy/sbx | cut -f1)
+          # answered > 0 so a run that asked nothing cannot satisfy the targets,
+          # and deploy_pins so the load fell on a cluster carrying this release.
+          if ! jq -e --arg target "$TARGET" --arg deploy "$deploy_now" --arg base "$BASE" '
+                 .target == $target
+                 and .verdict == "PASS"
+                 and .deploy_start == .deploy_end
+                 and .deploy_end == $deploy
+                 and .deploy_pins == [$base]
+                 and .measured.answered > 0
+               ' "${work}/validation.json" >/dev/null; then
+            echo "::error::Evidence from load test run ${run_id} does not clear the gate."
+            jq . "${work}/validation.json"
+            echo "deploy/sbx is now ${deploy_now}"
+            exit 1
+          fi
+          echo "Load-tested by run ${run_id} against deploy/sbx ${deploy_now}:"
+          jq -c '.measured' "${work}/validation.json"
+          # Stripped to one line before it reaches GITHUB_ENV: this came from a
+          # downloaded artifact, and a newline there would declare a variable.
+          note=$(jq -r '"Load test: PASS — p50 \(.measured.p50_ms)ms, p95 \(.measured.p95_ms)ms, p99 \(.measured.p99_ms)ms, \(.measured.error_rate) errors at \(.load.rate_per_minute)/min for \(.load.duration)"' \
+                  "${work}/validation.json" | tr -d '\n\r')
+          printf 'RELEASE_LOAD_NOTE=%s\n' "$note" >> "$GITHUB_ENV"
+
       - name: Create the tag
         if: github.event_name == 'workflow_dispatch' && env.TAG_EXISTS != 'true'
         run: |
@@ -177,6 +244,10 @@ jobs:
           PREV=$(git describe --tags --abbrev=0 --match '20[0-9][0-9].*' "${VERSION}^" 2>/dev/null || true)
           echo "PREV=${PREV}" >> "$GITHUB_ENV"
           ./scripts/release-notes.sh "$PREV" "$VERSION" > "${RUNNER_TEMP}/notes.md"
+          # An if, not a && chain: errexit ends the step on the false branch.
+          if [[ -n "${RELEASE_LOAD_NOTE:-}" ]]; then
+            printf '\n%s\n' "$RELEASE_LOAD_NOTE" >> "${RUNNER_TEMP}/notes.md"
+          fi
           cat "${RUNNER_TEMP}/notes.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish the GitHub Release

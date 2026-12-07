@@ -15,6 +15,24 @@ at your own tenant, and run.**
 | Public SDK | `@smoke` | ingestion retrieval: an ingested document comes back, asked of each index separately |
 | API (GraphQL) | `@smoke @conduct` | Conduct: code runs in the sandbox, the workspace persists across turns, a generated file is stored |
 | Browser (Chromium) | `@smoke @conduct` | Conduct: the answer renders a code-execution card |
+| API (GraphQL) | load | chat answer time under a driven arrival rate — `load/chat.js`, run by k6, not Playwright |
+
+## Load test
+
+`load/chat.js` measures how long a question takes to be answered, at the
+gateway, under a fixed arrival rate. It is a separate tool (k6) because
+Playwright's parallelism is workers rather than arrival rate and it has no
+percentile machinery. It gates release publication; the pass rule, the driven
+load and the cost per run are in
+[`docs/load-testing.md`](../docs/load-testing.md).
+
+```bash
+k6 run load/chat.js            # reads the same .env values as the suite
+```
+
+It shares the `e2e-aws-suite` concurrency group with the Playwright suites:
+one tenant and one test user cannot serve two at once, and a competing suite
+would distort the latency being measured.
 
 ## Known failure: ingestion (sbx, as of 2026-11-23)
 

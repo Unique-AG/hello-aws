@@ -1,0 +1,189 @@
+# Load testing a release candidate
+
+What is driven, what the pass rule is, and what a passing run does and does not
+prove. The companion to `observability-baseline.md`: an entry here is a
+decision with a reason, not a reminder to do something later.
+
+A release candidate is load-tested on the non-production installation before it
+is published (CA 13.5, AWS-RES-20). `release.yaml` refuses to publish a release
+that has no passing load test at its commit, unless a CISO exception is
+recorded against it.
+
+## What is measured
+
+One scenario today: **chat**. A question is submitted through the gateway and
+the clock stops when its answer is complete — the same round trip a person
+waits through. `e2e/load/chat.js` drives it with k6.
+
+The measurement is deliberately conservative at both ends:
+
+- The clock starts before the `messageCreate` request leaves and stops on the
+  first poll that sees the answer completed. Polling can only **over**-report
+  latency, never flatter it.
+- An answer that comes back empty, or carrying an error notice, counts as a
+  failed question rather than a fast one.
+- Each question carries a distinct suffix. An identical prompt would be served
+  from the model's prompt cache and report a latency no real user ever sees.
+
+k6, not the Playwright suite in `e2e/`: Playwright's parallelism is workers,
+not arrival rate, and it has no percentile machinery. The two suites share the
+`e2e-aws-suite` concurrency group — one tenant and one test user cannot serve
+two suites at once, and a competing suite would distort the very latency this
+one measures.
+
+## The pass rule
+
+A run is a PASS only when **all four** hold:
+
+| Check | Default | Why it is there |
+|---|---|---|
+| p95 answer time | < 30 000 ms | The chat latency target |
+| p99 answer time | < 60 000 ms | The chat tail target |
+| Failed questions | < 1% | A fast deployment that errors is not a passing one |
+| Dropped iterations | 0 | It sustained the driven rate |
+
+The last one is the easy one to leave out and the one that matters most. k6
+drops an arrival it has no VU free for; without this check a deployment that
+cannot keep up quietly under-drives itself and reports flattering percentiles.
+
+Comparisons are strict, so a p95 of exactly 30 000 ms is a FAIL. A run that
+answered **nothing** is a FAIL as well — empty percentiles must not read as a
+pass, the same way an empty test suite must not.
+
+Override any threshold with `LOAD_TARGET_P95_MS`, `LOAD_TARGET_P99_MS` or
+`LOAD_TARGET_ERROR_RATE`. A deployment with targets of its own should set the
+`LOAD_TARGETS_SOURCE` repository variable to the versioned document they come
+from; it is copied into the evidence so a reader a year later can check the
+numbers against their source.
+
+## The driven load
+
+**Default: 6 questions per minute for 10 minutes — 60 questions.**
+
+This is a stated baseline, not a measurement. The real number comes from the
+latest quarterly load ticket, which sets it at 1.5× the quarter's peak; until
+one exists the default stands in, and the evidence records whichever value the
+run actually used, so it is never ambiguous which it was. Pass it as the
+`rate_per_minute` and `duration` inputs.
+
+**Cost.** Every question is a real model call on the sandbox and spends real
+Bedrock quota (AWS-RES-21) and real money. The run itself is cheap; the rate is
+what to watch:
+
+```
+cost per run  =  rate_per_minute × duration_minutes × cost per question
+```
+
+At the default that is 60 questions. A short question and answer is on the
+order of a couple of thousand tokens all told, so at the default the run costs
+well under a dollar for a mid-priced model — but the figure scales linearly
+with the rate, and the fleet's larger models cost several times more per token.
+Work it out for the model the space is actually configured with before raising
+the rate; a 10× rate for an hour is a different conversation from a 10-minute
+baseline. **The procedure owner for the driven-load number is the Platform
+engineering lead.**
+
+## How it runs
+
+`load-test.yaml` has three triggers:
+
+- `workflow_dispatch` — run it by hand against the current tip, with the
+  rate, duration and release candidate as inputs.
+- `workflow_call` — for another workflow in this repository.
+- `repository_dispatch`, type `monorepo-release` — the intended automatic
+  path: the monorepo's release workflow fires it when a release is cut, so the
+  candidate is tested without anyone remembering to start it.
+
+The run waits for the front door to serve three consecutive good checks before
+driving anything. Measuring latency through a rollout measures the rollout.
+
+### Prerequisites someone has to provision
+
+These are deliberately listed rather than silently defaulted. Until the first
+is in place the control is satisfied by `workflow_dispatch`, and the automatic
+trigger is a one-line addition to the monorepo afterwards.
+
+| What | Where | Note |
+|---|---|---|
+| Credential for the cross-repository dispatch | the monorepo | A **GitHub App** scoped to `contents: write` on this repository, not a PAT — same reasoning as AWS-IAM-13. A PAT carries a person's whole access and outlives their need for it |
+| `LOAD_ASSISTANT_ID` | repository variable | Optional. Unset drives the tenant's default chat space, which is what the browser watchdog exercises |
+| `LOAD_TARGETS_SOURCE` | repository variable | Optional. The versioned document the targets come from |
+| `CISO_EXCEPTION_HOST` | repository variable | Optional. Restricts exception links to one host; see below |
+
+## The evidence
+
+Each run publishes a `load-validation` artifact holding `validation.json`, kept
+for 90 days. It carries **numbers only** — artifacts on this repository are
+public, so no answer text and no request body ever reaches the file.
+
+```json
+{
+  "target": "<commit the run tested>",
+  "release_candidate": "2026.46.1",
+  "deploy_start": "<deploy/sbx before the run>",
+  "deploy_end": "<deploy/sbx after the run>",
+  "deploy_pins": ["2026.46.1"],
+  "scenario": "chat",
+  "targets": { "p95_ms": 30000, "p99_ms": 60000, "error_rate": 0.01 },
+  "load": { "rate_per_minute": 6, "duration": "10m", "assistant": "default" },
+  "measured": {
+    "answered": 60, "p50_ms": 8000, "p95_ms": 21000, "p99_ms": 45000,
+    "max_ms": 46000, "error_rate": 0, "dropped_iterations": 0,
+    "throughput_per_minute": 6
+  },
+  "verdict": "PASS"
+}
+```
+
+`release.yaml` publishes only when the evidence clears every one of these:
+
+- `target` is the commit being released,
+- `verdict` is `PASS`,
+- `deploy_start == deploy_end`, and both equal `deploy/sbx` as it stands at
+  publication — the cluster did not move during or after the run,
+- `deploy_pins` is exactly the release version — the load fell on a cluster
+  carrying this release,
+- `measured.answered > 0`.
+
+## What a passing run does not prove
+
+`deploy_pins` is what the deploy branch **declares**, read from the app specs
+at the revision the run observed. It is not what the cluster observably ran. A
+silent Argo sync that skips a resource would leave the two apart, and nothing
+here would report it. This is the same strength of evidence the smoke gate
+already relies on, and it is accepted on the same terms.
+
+Two things narrow the gap: the branch is asserted not to have moved around the
+run, and a run that passes at the driven rate is itself evidence the cluster
+was serving working traffic. Closing it properly needs a VPC-attached runner
+that can reach the private Kubernetes API — `sbx.deploy.yaml` already
+anticipates one — and that is its own piece of work, not a change to this gate.
+
+Note also that an `-aws.N` revision touches no app spec, so it carries the same
+`deploy_pins` as the release it revises. That is correct, not a loophole: the
+application layer under load genuinely did not change.
+
+## Publishing without a passing load test
+
+A release may be published on a recorded CISO exception. Pass the
+`ciso_exception` input to `release.yaml` with a link to the comment recording
+the approval. The gate checks the link's **shape**, not its content — it cannot
+read the tracker — and refuses anything that is not an `https` URL with a path.
+Setting the `CISO_EXCEPTION_HOST` repository variable restricts it further to
+one host, so a link to the wrong place is caught.
+
+The link is echoed into the release notes, so a published release always says
+on its face whether it was load-tested or excepted. The run also logs a warning
+rather than passing quietly.
+
+Hardening worth considering, not configured here: put the release workflow
+behind a protected environment naming the CISO as a required reviewer. That
+turns the exception from a self-asserted input into an approval. It is a
+repository-settings change and belongs to whoever owns this repository.
+
+## Scenarios not yet covered
+
+Ingestion, retrieval, and agent/tool step timings are the aspired set. The last
+of those needs per-step spans the sandbox cluster does not currently receive,
+so it is blocked on tracing reaching `deploy/sbx` rather than on this suite.
+The quarterly load test can reuse whatever lands here.
