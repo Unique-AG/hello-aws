@@ -146,6 +146,10 @@ if [[ -f "$SOURCES" ]]; then
   # which is the one answer this script must not give about a store.
   yq -e '.sources | type == "!!map"' "$SOURCES" >/dev/null 2>&1 \
     || error "${ENV}/secrets-sources.yaml does not parse, or names no sources"
+  # Same reason, second shape: yq answers once per document, so a second one
+  # makes a membership test read "true---false" and every source look absent.
+  [[ "$(yq 'di' "$SOURCES" 2>/dev/null | tail -1)" == "0" ]] \
+    || error "${ENV}/secrets-sources.yaml holds more than one YAML document; merge them into one"
 fi
 
 # One line a caller can print. This repository's workflow logs are public and
