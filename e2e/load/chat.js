@@ -55,6 +55,10 @@ const PROMPT = opt('LOAD_PROMPT', 'In one short sentence, what is a vector datab
 const answerMs = new Trend('chat_answer_ms', true);
 const failures = new Rate('chat_failures');
 const answered = new Counter('chat_answered');
+// Entry and end-of-measurement. k6 has no interrupted-iteration metric, so the
+// difference between these two is how a question lost at the stop is seen.
+const attempts = new Counter('chat_attempts');
+const completions = new Counter('chat_completions');
 
 // preAllocatedVUs must cover rate x slowest iteration, or k6 drops arrivals it
 // has no VU for and the run under-drives while reporting good percentiles.
@@ -77,13 +81,12 @@ export const options = {
   },
   // dropped_iterations is the "it sustained the driven rate" half of the rule:
   // without it a deployment that cannot keep up reports flattering percentiles.
-  // interrupted_iterations is the same hazard at the other end of the run: a
-  // question still in flight at the stop is otherwise neither asked nor failed.
+  // Its counterpart, a question lost at the stop, cannot be a threshold here:
+  // it is the gap between two metrics, so the verdict below carries it.
   thresholds: {
     chat_answer_ms: [`p(95)<${TARGET_P95_MS}`, `p(99)<${TARGET_P99_MS}`],
     chat_failures: [`rate<${TARGET_ERROR_RATE}`],
     dropped_iterations: ['count==0'],
-    interrupted_iterations: ['count==0'],
   },
   // p(99) is not in k6's default set, and the pass rule needs it.
   summaryTrendStats: ['min', 'med', 'avg', 'p(90)', 'p(95)', 'p(99)', 'max'],
@@ -161,6 +164,7 @@ export function setup() {
 
 // ── The measured turn ────────────────────────────────────────────────
 export default function (data) {
+  attempts.add(1);
   const token = data.token;
   // A distinct suffix per question: an identical prompt would be served from
   // the model's prompt cache and report a latency no real user ever sees.
@@ -175,6 +179,7 @@ export default function (data) {
   const chatId = created && created.messageCreate && created.messageCreate.chatId;
   if (!chatId) {
     failures.add(1);
+    completions.add(1);
     return;
   }
 
@@ -219,9 +224,13 @@ export default function (data) {
     }
   }
 
-  // Housekeeping outside the measured window; a failed cleanup is not a
-  // failed question, so its result is deliberately ignored.
-  gql(token, CHAT_DELETE, { chatIds: [chatId] }, 'chatDelete');
+  // Counted before the housekeeping below, so a question that was answered and
+  // measured is not read as lost if the run stops during its cleanup.
+  completions.add(1);
+
+  // Housekeeping outside the measured window; a failed cleanup is not a failed
+  // question, so its result is ignored and its budget kept short.
+  gql(token, CHAT_DELETE, { chatIds: [chatId] }, 'chatDelete', 10000);
 }
 
 // ── Evidence ─────────────────────────────────────────────────────────
@@ -232,7 +241,11 @@ export function handleSummary(summaryData) {
 
   const errorRate = (m.chat_failures && m.chat_failures.values.rate) || 0;
   const dropped = (m.dropped_iterations && m.dropped_iterations.values.count) || 0;
-  const interrupted = (m.interrupted_iterations && m.interrupted_iterations.values.count) || 0;
+  const attempted = (m.chat_attempts && m.chat_attempts.values.count) || 0;
+  const completed = (m.chat_completions && m.chat_completions.values.count) || 0;
+  // Started and never finished: the run stopped while the question was in
+  // flight. Neither answered nor failed, so nothing else would notice it.
+  const interrupted = Math.max(0, attempted - completed);
   const answeredCount = (m.chat_answered && m.chat_answered.values.count) || 0;
 
   // Compared raw and reported rounded. Rounding first would turn a 29999.6 that

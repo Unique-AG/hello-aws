@@ -49,10 +49,21 @@ VU for, so a deployment that cannot keep up quietly under-drives itself and
 reports flattering percentiles. It **interrupts** a question still in flight
 when the run stops, and an interrupted question is neither answered nor
 counted as an error — at 60 questions against a 1% threshold, one silently
-omitted question is enough to turn a FAIL into a PASS. Both are therefore
-hard zeros. The graceful stop allows the full turn budget plus 30 seconds, so
-an interruption means a turn genuinely overran rather than that its cleanup
-was still finishing.
+omitted question is enough to turn a FAIL into a PASS. Both are hard zeros.
+
+The two are enforced differently, which is worth knowing before changing
+either. `dropped_iterations` is a k6 metric, so it is a k6 threshold. There is
+**no** interrupted-iteration metric in k6 — it has been proposed and never
+shipped — so a threshold naming one would reference a metric that does not
+exist. Interruptions are counted instead as the gap between two counters the
+scenario keeps itself, one incremented when a question starts and one when its
+measurement ends, and the verdict carries that check. The gate reads the
+verdict rather than k6's exit status, so the check lands in the right place.
+
+Because completion is counted before each question deletes its chat, a run
+that stops during that housekeeping does not read as a lost question: the
+question was asked, answered and measured. The graceful stop still allows the
+turn budget plus 30 seconds, and the cleanup request is capped at 10 seconds.
 
 Comparisons are strict, so a p95 of exactly 30 000 ms is a FAIL. A run that
 answered **nothing** is a FAIL as well — empty percentiles must not read as a
