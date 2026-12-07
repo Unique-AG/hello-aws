@@ -215,8 +215,8 @@ export default function (data) {
   } else {
     // An answer that is empty or an error notice is a failed question, not a
     // fast one. Only these two booleans are kept; the text itself is dropped.
-    const text = String(answer.text || '');
-    const bad = text.trim() === '' || /unexpected error/i.test(text);
+    const answerText = String(answer.text || '');
+    const bad = answerText.trim() === '' || /unexpected error/i.test(answerText);
     failures.add(bad);
     if (!bad) {
       answerMs.add(Date.now() - started);
