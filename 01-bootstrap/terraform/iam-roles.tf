@@ -17,9 +17,10 @@ data "aws_iam_policy_document" "github_actions_assume_role" {
     }
 
     # Narrow the OIDC subject claim from "any context" (StringLike with :*) to
-    # an explicit allowlist of refs/events. Reduces blast radius of a stolen
-    # or forged OIDC token — only push to deploy, push to main, and
-    # pull_request events can assume this role.
+    # an explicit allowlist of refs. Reduces blast radius of a stolen or forged
+    # OIDC token — only push to deploy and push to main can assume this role.
+    # No pull_request subject: a branch's own workflow file runs on that event,
+    # so trusting it would let an unmerged change reach every secret.
     #
     # Format reference:
     # https://docs.github.com/en/actions/deployment/security-hardening-your-deployments/about-security-hardening-with-openid-connect#example-subject-claims
@@ -29,7 +30,6 @@ data "aws_iam_policy_document" "github_actions_assume_role" {
       values = [
         "repo:${var.github_repository}:ref:refs/heads/deploy",
         "repo:${var.github_repository}:ref:refs/heads/main",
-        "repo:${var.github_repository}:pull_request",
       ]
     }
   }
