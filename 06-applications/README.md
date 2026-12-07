@@ -65,13 +65,16 @@ come from outside, which it can only fetch if it is told where they live and
 given something to authenticate with.
 
 Both travel in one Secrets Manager secret, `ci-credential-store`, created by
-`04-data-and-ai` and filled in by hand once — **after `05-compute` has
-applied**, not between the two. The secret carries this installation's
+`04-data-and-ai` and filled in by hand once.
+
+**On an installation that is already running, apply `05-compute` before
+writing the value.** The secret carries this installation's
 `product:Environment` tag like everything else its layer creates, and the
 in-cluster reader's grant is scoped by that tag; what excludes this one secret
-is a deny that `05-compute` applies. Write a value before that lands and it is
-readable in-cluster until it does. The deploy workflow runs the two layers in
-sequence, so this only constrains a store filled by hand.
+is a deny `05-compute` adds to that role. Until the deny lands, a value here is
+readable in-cluster. On a fresh account the question does not arise:
+`05-compute` creates that role and the deny in the same apply, so it never
+exists without it.
 
 ```json
 {
@@ -112,10 +115,24 @@ on the environment:
 ECR pull-through rules that read it — so on a fresh account that apply fails
 after creating the container but before anything can fill it (see
 `05-compute/README.md`). The seeding job therefore runs **after** compute but is
-not gated on compute succeeding: the first deploy goes red at compute with the
-credential written, and the next one converges. Gating on success instead would
-leave the credential permanently unwritable, because every rerun fails at the
-same point.
+not gated on compute succeeding: gating on success would leave the credential
+permanently unwritable, because every rerun fails at the same point.
+
+From nothing, with ACR configured, that is four steps rather than two:
+
+1. **Deploy.** `04-data-and-ai` creates `ci-credential-store` empty,
+   `05-compute` creates the cluster and the `acr-credentials` container and
+   fails at the ECR rules, and seeding finds no store. Red.
+2. **Fill `ci-credential-store`** as above. The reader role now exists with the
+   deny already on it, so there is no window to mind.
+3. **Deploy.** Compute fails again — `acr-credentials` is still empty when it
+   runs — but seeding now writes it. Red.
+4. **Deploy.** Compute succeeds.
+
+Write `acr-credentials` yourself and steps 3 and 4 become one: step 6's
+workstation route, or `./scripts/deploy-with-acr.sh compute <env>`. On an
+installation whose store is already populated only steps 3 and 4 apply — the
+deploy goes red at compute with the credential written, and the next converges.
 
 ### Proving it still works
 
