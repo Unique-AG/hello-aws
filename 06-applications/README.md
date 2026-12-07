@@ -65,7 +65,13 @@ come from outside, which it can only fetch if it is told where they live and
 given something to authenticate with.
 
 Both travel in one Secrets Manager secret, `ci-credential-store`, created by
-`04-data-and-ai` and filled in by hand once:
+`04-data-and-ai` and filled in by hand once — **after `05-compute` has
+applied**, not between the two. The secret carries this installation's
+`product:Environment` tag like everything else its layer creates, and the
+in-cluster reader's grant is scoped by that tag; what excludes this one secret
+is a deny that `05-compute` applies. Write a value before that lands and it is
+readable in-cluster until it does. The deploy workflow runs the two layers in
+sequence, so this only constrains a store filled by hand.
 
 ```json
 {

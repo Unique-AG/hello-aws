@@ -16,13 +16,10 @@ data "aws_iam_policy_document" "github_actions_assume_role" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # Narrow the OIDC subject claim from "any context" (StringLike with :*) to
-    # an explicit allowlist of refs. Reduces blast radius of a stolen or forged
-    # OIDC token — only push to deploy and push to main can assume this role.
-    # No pull_request subject: a branch's own workflow file runs on that event,
-    # so trusting it would let an unmerged change reach every secret.
-    #
-    # Format reference:
+    # An explicit subject allowlist, never StringLike ":*". No pull_request: a
+    # branch's own workflow file is what runs on that event.
+
+    # Subject claim format:
     # https://docs.github.com/en/actions/deployment/security-hardening-your-deployments/about-security-hardening-with-openid-connect#example-subject-claims
     condition {
       test     = "StringEquals"
