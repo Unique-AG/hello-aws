@@ -74,7 +74,11 @@ jobs:
         # the numbers no longer describe one cluster state.
         run: echo "DEPLOY_SHA_START=$(git ls-remote origin refs/heads/deploy/sbx | cut -f1)" >> "$GITHUB_ENV"
 
+      # Pinning the action does not pin k6: k6-version has no default, so an
+      # unset one installs whatever is latest on the day the gate runs.
       - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
+        with:
+          k6-version: '2.4.0'
 
       - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:

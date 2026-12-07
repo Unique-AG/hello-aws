@@ -116,6 +116,12 @@ engineering lead.**
 The run waits for the front door to serve three consecutive good checks before
 driving anything. Measuring latency through a rollout measures the rollout.
 
+The k6 version is pinned in the workflow. Pinning the setup action's digest
+does not pin k6 — its `k6-version` input has no default and an unset one
+installs whatever is latest that day — and a gate whose tool can change
+without a commit is not a gate. The scenario's assumptions about which metrics
+k6 provides were checked against the pinned version.
+
 ### Prerequisites someone has to provision
 
 These are deliberately listed rather than silently defaulted. Until the first
