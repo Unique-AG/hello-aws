@@ -108,23 +108,40 @@ target_id() {
   echo ""
 }
 
-# Workflow logs on this repository are public, so keep the account out of what
-# this prints. The secret's own name survives, which is what a reader needs.
-redact_aws() { sed -E 's#arn:aws:iam[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g'; }
+# Workflow logs on this repository are public, so keep the account and the
+# caller out of what this prints. CI runs as an assumed role, so sts as well
+# as iam. The secret's own name survives, which is what a reader needs.
+redact_aws() { sed -E 's#arn:aws:(iam|sts)[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g'; }
+
+# The CLI writes a blank line before a service error, so the first line says
+# nothing. The code is the part worth printing: it names the cause without
+# naming a principal.
+aws_error_code() {
+  local c; c=$(sed -nE 's#.*\(([A-Za-z]+)\) when calling.*#\1#p' "$1" | head -1)
+  if [[ -n "$c" ]]; then echo "$c"; else grep -m1 . "$1" | redact_aws; fi
+}
+
+AWS_ERR=$(mktemp)
 
 # A secret counts as populated when it has a current version. Counting every
 # version instead calls a secret whose label moved away populated, and no
 # consumer can read one of those.
 has_value() {
-  local sid="$1" out
+  local sid="$1" out current
+  # stderr to its own file: a warning on a successful call would otherwise be
+  # parsed as the response, and an unparseable response reads as no value.
   if ! out=$(aws secretsmanager describe-secret --secret-id "$sid" --region "$AWS_REGION" \
-               --query 'VersionIdsToStages' --output json 2>&1); then
-    grep -q 'ResourceNotFoundException' <<<"$out" && return 1
+               --query 'VersionIdsToStages' --output json 2>"$AWS_ERR"); then
+    # The code is parenthesized, so matching it there cannot be satisfied by a
+    # secret's own name appearing in the message.
+    grep -q '(ResourceNotFoundException)' "$AWS_ERR" && return 1
     # Not there is empty; anything else means we did not find out, and writing
     # over a value we failed to see is worth stopping the run for.
-    error "Could not read the state of $(redact_aws <<<"$sid"): $(head -1 <<<"$out" | redact_aws)"
+    error "Could not read the state of $(redact_aws <<<"$sid"): $(aws_error_code "$AWS_ERR")"
   fi
-  jq -e 'any(.[]?; index("AWSCURRENT"))' <<<"$out" >/dev/null 2>&1
+  current=$(jq -r 'any(.[]?; index("AWSCURRENT"))' <<<"$out" 2>/dev/null) \
+    || error "Could not parse the state of $(redact_aws <<<"$sid")"
+  [[ "$current" == "true" ]]
 }
 
 # Write without putting the value on a command line.
@@ -166,7 +183,7 @@ fi
 # One line a caller can print. This repository's workflow logs are public and
 # the CLI echoes the reference back, spaces and all, so redact it by value.
 SOURCE_ERR=$(mktemp)
-trap 'rm -f "$SOURCE_ERR"' EXIT
+trap 'rm -f "$SOURCE_ERR" "$AWS_ERR"' EXIT
 reason() {
   local line; line=$(head -1 "$SOURCE_ERR")
   if [[ -n "${1:-}" ]]; then line=${line//"$1"/op://<redacted>}; fi
