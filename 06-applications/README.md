@@ -130,7 +130,8 @@ From nothing, with ACR configured, that is four steps rather than two:
 4. **Deploy.** Compute succeeds.
 
 Write `acr-credentials` yourself and steps 3 and 4 become one: step 6's
-workstation route, or `./scripts/deploy-with-acr.sh compute <env>`. On an
+workstation route, or `scripts/deploy-with-acr.sh compute <env>` run from the
+repository root — that wrapper is not in this directory's `scripts/`. On an
 installation whose store is already populated only steps 3 and 4 apply — the
 deploy goes red at compute with the credential written, and the next converges.
 

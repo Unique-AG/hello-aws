@@ -246,6 +246,9 @@ jobs:
               sed -E 's#arn:aws[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g' "$err" >&2
               exit 1
             }
+            # Both halves from one response: the store can rotate between two
+            # reads, and half of one version with half of another resolves nothing.
+            jq -er '.sources_yaml' <<<"$store" > sbx/secrets-sources.yaml
             # Optional: on the pre-resolved route sources_yaml holds values and
             # no store is called, so a token would be one nothing ever reads.
             OP_SERVICE_ACCOUNT_TOKEN=$(jq -r '.service_account_token // empty' <<<"$store")
@@ -270,6 +273,7 @@ jobs:
             sed -E 's#arn:aws[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g' "$err" >&2
             exit 1
           }
+          jq -er '.sources_yaml' <<<"$store" > sbx/secrets-sources.yaml
           OP_SERVICE_ACCOUNT_TOKEN=$(jq -r '.service_account_token // empty' <<<"$store")
           if [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ]; then export OP_SERVICE_ACCOUNT_TOKEN; fi
           ./scripts/seed-secrets.sh sbx --verify-sources
