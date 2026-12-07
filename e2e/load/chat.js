@@ -101,18 +101,21 @@ const CHAT_DELETE = `mutation ChatDeleteByChatIds($chatIds: [String!]!) {
   chatDeleteByChatIds(chatIds: $chatIds) { id }
 }`;
 
-function gql(token, query, variables, tag) {
+// budgetMs caps the request at what is left of the turn, so a slow response
+// cannot carry an iteration past the deadline the VU was sized for.
+function gql(token, query, variables, tag, budgetMs) {
+  const ms = Math.min(60000, Math.max(1000, Math.round(budgetMs ?? 60000)));
   return http.post(CHAT_API, JSON.stringify({ query, variables }), {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     tags: { name: tag },
-    timeout: '60s',
+    timeout: `${ms}ms`,
   });
 }
 
 // Returns the parsed data, or null on any transport or GraphQL-level error.
 // Never returns the raw body: it would carry model output into the summary.
-function gqlData(token, query, variables, tag) {
-  const res = gql(token, query, variables, tag);
+function gqlData(token, query, variables, tag, budgetMs) {
+  const res = gql(token, query, variables, tag, budgetMs);
   if (res.status !== 200) return null;
   let json;
   try {
@@ -176,18 +179,25 @@ export default function (data) {
   // interval can only over-report latency, never flatter it.
   const deadline = started + TURN_TIMEOUT_MS;
   let answer = null;
-  while (Date.now() < deadline) {
-    sleep(POLL_INTERVAL_MS / 1000);
+  for (;;) {
+    let left = deadline - Date.now();
+    if (left <= 0) break;
+    sleep(Math.min(POLL_INTERVAL_MS, left) / 1000);
+    left = deadline - Date.now();
+    if (left <= 0) break;
     const page = gqlData(
       token,
       PAGINATED_MESSAGE,
       { chatId, take: 20, orderBy: [{ createdAt: 'desc' }] },
       'paginatedMessage',
+      left,
     );
     const nodes = (page && page.paginatedMessage && page.paginatedMessage.nodes) || [];
     const done = nodes.filter((m) => m.role === 'ASSISTANT' && m.completedAt);
     if (done.length > 0) {
-      answer = done[0];
+      // Answered, but only after the turn's budget ran out: a failed turn,
+      // not a slow success. Leaving answer null records it as one.
+      if (Date.now() <= deadline) answer = done[0];
       break;
     }
   }
@@ -221,17 +231,22 @@ export function handleSummary(summaryData) {
   const dropped = (m.dropped_iterations && m.dropped_iterations.values.count) || 0;
   const answeredCount = (m.chat_answered && m.chat_answered.values.count) || 0;
 
-  const p95 = num(trend['p(95)']);
-  const p99 = num(trend['p(99)']);
+  // Compared raw and reported rounded. Rounding first would turn a 29999.6 that
+  // k6's own threshold passed into a 30000 that this verdict failed.
+  const rawP95 = trend['p(95)'];
+  const rawP99 = trend['p(99)'];
+  const finite = (v) => typeof v === 'number' && isFinite(v);
+  const p95 = num(rawP95);
+  const p99 = num(rawP99);
 
   // Mirrors the thresholds above. A run that answered nothing is a FAIL: empty
   // percentiles must not read as a pass, the way an empty suite must not.
   const pass =
     answeredCount > 0 &&
-    p95 !== null &&
-    p99 !== null &&
-    p95 < TARGET_P95_MS &&
-    p99 < TARGET_P99_MS &&
+    finite(rawP95) &&
+    finite(rawP99) &&
+    rawP95 < TARGET_P95_MS &&
+    rawP99 < TARGET_P99_MS &&
     errorRate < TARGET_ERROR_RATE &&
     dropped === 0;
 
