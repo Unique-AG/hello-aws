@@ -298,8 +298,15 @@ if $CHECK; then
   if $VERIFY && [[ -z "$ONLY" ]] && $SOURCES_PRESENT; then
     known=$(yq -r '.secrets[] | select(.kind == "external") | .source' "$MANIFEST")
     while IFS= read -r k; do
-      [[ -n "$k" ]] || continue
-      grep -qxF "$k" <<<"$known" \
+      # An empty key is a key, not a blank line: a map with no keys at all
+      # lists nothing, so skipping this would hide the one that reads "".
+      if [[ -z "$k" ]]; then
+        PROBLEMS+=("${ENV}/secrets-sources.yaml names a source with an empty key")
+        continue
+      fi
+      # --, or a key beginning with a dash is read as grep's own option and
+      # its remainder is matched as the pattern, which finds a real source.
+      grep -qxF -- "$k" <<<"$known" \
         || PROBLEMS+=("${k}: named in ${ENV}/secrets-sources.yaml, but no secret in secrets.yaml reads it")
     done < <(yq -r '.sources | keys | .[]' "$SOURCES" 2>/dev/null)
   fi
