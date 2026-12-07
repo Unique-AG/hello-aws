@@ -133,14 +133,23 @@ title = "Hello AWS Secret Detection"
   regex = '''[A-Za-z0-9+/]{32,}'''
   entropy = 4.5
   tags = ["high-entropy", "secret"]
-  [rules.allowlist]
+  [[rules.allowlists]]
     paths = [
       '''\.md$''',                   # Docs covered by docs-high-entropy-only rule
       '''\.txt$''',                  # Docs covered by docs-high-entropy-only rule
-      # A dependency lock is published checksums of public artifacts. Every
-      # entry is high entropy by construction and none of it is a credential.
+    ]
+  [[rules.allowlists]]
+    # Only the checksum fields of a dependency lock, not the whole file: a
+    # high-entropy value anywhere else in one is still reported.
+    condition = "AND"
+    regexTarget = "line"
+    paths = [
       '''\.terraform\.lock\.hcl$''',
       '''(^|/)package-lock\.json$''',
+    ]
+    regexes = [
+      '''^\s*"(h1|zh):[A-Za-z0-9+/=]+",?\s*$''',
+      '''^\s*"integrity":\s*"sha(256|512)-[A-Za-z0-9+/=]+",?\s*$''',
     ]
 
 [[rules]]
@@ -154,7 +163,13 @@ title = "Hello AWS Secret Detection"
     '''\.txt$''',    # Apply to all .txt files
   ]
   [rules.allowlist]
+    condition = "AND"
+    regexTarget = "line"
     paths = [
       '''\.terraform\.lock\.hcl$''',
       '''(^|/)package-lock\.json$''',
+    ]
+    regexes = [
+      '''^\s*"(h1|zh):[A-Za-z0-9+/=]+",?\s*$''',
+      '''^\s*"integrity":\s*"sha(256|512)-[A-Za-z0-9+/=]+",?\s*$''',
     ]
