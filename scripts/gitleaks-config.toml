@@ -137,6 +137,10 @@ title = "Hello AWS Secret Detection"
     paths = [
       '''\.md$''',                   # Docs covered by docs-high-entropy-only rule
       '''\.txt$''',                  # Docs covered by docs-high-entropy-only rule
+      # A dependency lock is published checksums of public artifacts. Every
+      # entry is high entropy by construction and none of it is a credential.
+      '''\.terraform\.lock\.hcl$''',
+      '''(^|/)package-lock\.json$''',
     ]
 
 [[rules]]
@@ -149,3 +153,8 @@ title = "Hello AWS Secret Detection"
     '''\.md$''',     # Apply to all .md files
     '''\.txt$''',    # Apply to all .txt files
   ]
+  [rules.allowlist]
+    paths = [
+      '''\.terraform\.lock\.hcl$''',
+      '''(^|/)package-lock\.json$''',
+    ]
