@@ -80,7 +80,9 @@ Both travel in one Secrets Manager secret, `ci-credential-store`, created by
   vault layout is committed to a forkable template.
 - `service_account_token` is read into the job's environment as
   `OP_SERVICE_ACCOUNT_TOKEN`. Scope the account to read-only on the one vault
-  holding the items `sources_yaml` names, and nothing else.
+  holding the items `sources_yaml` names, and nothing else. It is needed only
+  when `sources_yaml` holds `op://` references: leave the key out on the
+  pre-resolved route below and the job runs without it.
 
 Nothing is stored on the GitHub side. The deploy role already reads Secrets
 Manager, so the credential stays behind the same branch-scoped OIDC boundary as
@@ -141,8 +143,9 @@ not change this, because nothing calls it.
 Two routes, then:
 
 - **Resolve before the job.** Build `sources_yaml` with the values already in
-  it. Nothing in the script changes, and the credential store is whatever
-  produced that content. Note what this costs: the job writes `sources_yaml`
+  it, and leave `service_account_token` out — nothing resolves a reference on
+  this route. Nothing in the script changes, and the credential store is
+  whatever produced that content. Note what this costs: the job writes `sources_yaml`
   into the checkout for the script to read, so on this route the values sit on
   the runner's disk until the job's last step deletes them. References do not.
 - **Teach the resolver.** Add a branch to `resolve_ref()` for the new scheme

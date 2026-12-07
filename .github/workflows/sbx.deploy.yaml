@@ -246,8 +246,10 @@ jobs:
               sed -E 's#arn:aws[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g' "$err" >&2
               exit 1
             }
-            OP_SERVICE_ACCOUNT_TOKEN=$(jq -er '.service_account_token' <<<"$store")
-            export OP_SERVICE_ACCOUNT_TOKEN
+            # Optional: on the pre-resolved route sources_yaml holds values and
+            # no store is called, so a token would be one nothing ever reads.
+            OP_SERVICE_ACCOUNT_TOKEN=$(jq -r '.service_account_token // empty' <<<"$store")
+            if [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ]; then export OP_SERVICE_ACCOUNT_TOKEN; fi
           fi
           ./scripts/seed-secrets.sh sbx
       # Seeding is a no-op when nothing is empty, so on its own the job asserts
@@ -268,8 +270,8 @@ jobs:
             sed -E 's#arn:aws[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g' "$err" >&2
             exit 1
           }
-          OP_SERVICE_ACCOUNT_TOKEN=$(jq -er '.service_account_token' <<<"$store")
-          export OP_SERVICE_ACCOUNT_TOKEN
+          OP_SERVICE_ACCOUNT_TOKEN=$(jq -r '.service_account_token // empty' <<<"$store")
+          if [ -n "$OP_SERVICE_ACCOUNT_TOKEN" ]; then export OP_SERVICE_ACCOUNT_TOKEN; fi
           ./scripts/seed-secrets.sh sbx --verify-sources
       # The map is read from a path in the checkout, and under the pre-resolved
       # route it holds values rather than references, so it does not outlive us.
