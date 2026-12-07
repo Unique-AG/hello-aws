@@ -72,15 +72,18 @@ export const options = {
       duration: DURATION,
       preAllocatedVUs,
       maxVUs: preAllocatedVUs * 2,
-      gracefulStop: `${Math.ceil(TURN_TIMEOUT_MS / 1000)}s`,
+      gracefulStop: `${Math.ceil(TURN_TIMEOUT_MS / 1000) + 30}s`,
     },
   },
   // dropped_iterations is the "it sustained the driven rate" half of the rule:
   // without it a deployment that cannot keep up reports flattering percentiles.
+  // interrupted_iterations is the same hazard at the other end of the run: a
+  // question still in flight at the stop is otherwise neither asked nor failed.
   thresholds: {
     chat_answer_ms: [`p(95)<${TARGET_P95_MS}`, `p(99)<${TARGET_P99_MS}`],
     chat_failures: [`rate<${TARGET_ERROR_RATE}`],
     dropped_iterations: ['count==0'],
+    interrupted_iterations: ['count==0'],
   },
   // p(99) is not in k6's default set, and the pass rule needs it.
   summaryTrendStats: ['min', 'med', 'avg', 'p(90)', 'p(95)', 'p(99)', 'max'],
@@ -229,6 +232,7 @@ export function handleSummary(summaryData) {
 
   const errorRate = (m.chat_failures && m.chat_failures.values.rate) || 0;
   const dropped = (m.dropped_iterations && m.dropped_iterations.values.count) || 0;
+  const interrupted = (m.interrupted_iterations && m.interrupted_iterations.values.count) || 0;
   const answeredCount = (m.chat_answered && m.chat_answered.values.count) || 0;
 
   // Compared raw and reported rounded. Rounding first would turn a 29999.6 that
@@ -248,7 +252,8 @@ export function handleSummary(summaryData) {
     rawP95 < TARGET_P95_MS &&
     rawP99 < TARGET_P99_MS &&
     errorRate < TARGET_ERROR_RATE &&
-    dropped === 0;
+    dropped === 0 &&
+    interrupted === 0;
 
   const evidence = {
     scenario: 'chat',
@@ -271,6 +276,7 @@ export function handleSummary(summaryData) {
       max_ms: num(trend.max),
       error_rate: Number(errorRate.toFixed(4)),
       dropped_iterations: dropped,
+      interrupted_iterations: interrupted,
       throughput_per_minute:
         m.chat_answered && m.chat_answered.values.rate
           ? Number((m.chat_answered.values.rate * 60).toFixed(2))
@@ -281,6 +287,6 @@ export function handleSummary(summaryData) {
 
   return {
     'load-summary.json': JSON.stringify(evidence, null, 2),
-    stdout: `\nchat load: ${evidence.verdict}  p50=${evidence.measured.p50_ms}ms p95=${p95}ms p99=${p99}ms errors=${evidence.measured.error_rate} dropped=${dropped} answered=${answeredCount}\n`,
+    stdout: `\nchat load: ${evidence.verdict}  p50=${evidence.measured.p50_ms}ms p95=${p95}ms p99=${p99}ms errors=${evidence.measured.error_rate} dropped=${dropped} interrupted=${interrupted} answered=${answeredCount}\n`,
   };
 }

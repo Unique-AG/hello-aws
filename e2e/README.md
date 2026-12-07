@@ -27,7 +27,8 @@ load and the cost per run are in
 [`docs/load-testing.md`](../docs/load-testing.md).
 
 ```bash
-k6 run load/chat.js            # reads the same .env values as the suite
+set -a; . ./.env; set +a       # k6 reads the process environment, not .env
+k6 run load/chat.js
 ```
 
 It shares the `e2e-aws-suite` concurrency group with the Playwright suites:

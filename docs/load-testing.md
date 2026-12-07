@@ -33,7 +33,7 @@ one measures.
 
 ## The pass rule
 
-A run is a PASS only when **all four** hold:
+A run is a PASS only when **all five** hold:
 
 | Check | Default | Why it is there |
 |---|---|---|
@@ -41,10 +41,18 @@ A run is a PASS only when **all four** hold:
 | p99 answer time | < 60 000 ms | The chat tail target |
 | Failed questions | < 1% | A fast deployment that errors is not a passing one |
 | Dropped iterations | 0 | It sustained the driven rate |
+| Interrupted iterations | 0 | No question vanished at the end of the run |
 
-The last one is the easy one to leave out and the one that matters most. k6
-drops an arrival it has no VU free for; without this check a deployment that
-cannot keep up quietly under-drives itself and reports flattering percentiles.
+The last two are the easy ones to leave out and they matter most, because both
+hide a question rather than failing it. k6 **drops** an arrival it has no free
+VU for, so a deployment that cannot keep up quietly under-drives itself and
+reports flattering percentiles. It **interrupts** a question still in flight
+when the run stops, and an interrupted question is neither answered nor
+counted as an error — at 60 questions against a 1% threshold, one silently
+omitted question is enough to turn a FAIL into a PASS. Both are therefore
+hard zeros. The graceful stop allows the full turn budget plus 30 seconds, so
+an interruption means a turn genuinely overran rather than that its cleanup
+was still finishing.
 
 Comparisons are strict, so a p95 of exactly 30 000 ms is a FAIL. A run that
 answered **nothing** is a FAIL as well — empty percentiles must not read as a
@@ -129,7 +137,7 @@ public, so no answer text and no request body ever reaches the file.
   "measured": {
     "answered": 60, "p50_ms": 8000, "p95_ms": 21000, "p99_ms": 45000,
     "max_ms": 46000, "error_rate": 0, "dropped_iterations": 0,
-    "throughput_per_minute": 6
+    "interrupted_iterations": 0, "throughput_per_minute": 6
   },
   "verdict": "PASS"
 }
