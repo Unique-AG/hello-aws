@@ -107,8 +107,17 @@ if grep -qF '${acr_registry_url}' "$MANIFEST"; then
   # means we cannot tell, and skipping a required secret on a guess is worse.
   [[ -f "$ROOT_TFVARS" ]] \
     || error "secrets.yaml names \${acr_registry_url}, but ${ROOT_TFVARS} is not there to resolve it."
-  ACR_REGISTRY=$(sed -nE 's/^[[:space:]]*acr_registry_url[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' \
-                   "$ROOT_TFVARS" | head -1)
+  # Block comments are stripped first: an assignment inside /* */ is not the
+  # one Terraform uses, and reading it would skip a credential that exists.
+  ACR_REGISTRY=$(awk '{ l = $0; o = ""
+      while (length(l)) {
+        if (blk) { p = index(l, "*/"); if (!p) { l = ""; break }
+                   l = substr(l, p + 2); blk = 0 }
+        else     { p = index(l, "/*"); if (!p) { o = o l; break }
+                   o = o substr(l, 1, p - 1); l = substr(l, p + 2); blk = 1 }
+      }
+      print o }' "$ROOT_TFVARS" \
+    | sed -nE 's/^[[:space:]]*acr_registry_url[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' | head -1)
   [[ -n "$ACR_REGISTRY" ]] \
     || info "acr_registry_url is empty, so no ACR secret exists: skipping the entries that name it."
 fi
