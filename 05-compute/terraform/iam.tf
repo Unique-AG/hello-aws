@@ -146,6 +146,15 @@ data "aws_iam_policy_document" "cluster_secrets" {
     }
   }
 
+  # The deploy pipeline's credential store opens the vault the other external
+  # values come from, so the tag scope above must not be what decides it.
+  statement {
+    sid       = "DenyCredentialStore"
+    effect    = "Deny"
+    actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+    resources = ["arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:ci-credential-store-*"]
+  }
+
   statement {
     sid       = "KMSDecrypt"
     effect    = "Allow"

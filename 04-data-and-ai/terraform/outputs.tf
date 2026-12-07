@@ -158,6 +158,7 @@ output "secret_arns" {
     rds_ca_bundle                        = aws_secretsmanager_secret.rds_ca_bundle.arn
     argocd_github_app                    = aws_secretsmanager_secret.argocd_github_app.arn
     google_search_api_key                = aws_secretsmanager_secret.google_search_api_key.arn
+    ci_credential_store                  = aws_secretsmanager_secret.ci_credential_store.arn
   }
 }
 
