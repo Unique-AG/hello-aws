@@ -108,12 +108,23 @@ target_id() {
   echo ""
 }
 
-# A secret counts as populated when it has a current version.
+# Workflow logs on this repository are public, so keep the account out of what
+# this prints. The secret's own name survives, which is what a reader needs.
+redact_aws() { sed -E 's#arn:aws:iam[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g'; }
+
+# A secret counts as populated when it has a current version. Counting every
+# version instead calls a secret whose label moved away populated, and no
+# consumer can read one of those.
 has_value() {
-  local sid="$1" v
-  v=$(aws secretsmanager describe-secret --secret-id "$sid" --region "$AWS_REGION" \
-        --query 'length(VersionIdsToStages)' --output text 2>/dev/null) || return 1
-  [[ -n "$v" && "$v" != "None" && "$v" != "0" ]]
+  local sid="$1" out
+  if ! out=$(aws secretsmanager describe-secret --secret-id "$sid" --region "$AWS_REGION" \
+               --query 'VersionIdsToStages' --output json 2>&1); then
+    grep -q 'ResourceNotFoundException' <<<"$out" && return 1
+    # Not there is empty; anything else means we did not find out, and writing
+    # over a value we failed to see is worth stopping the run for.
+    error "Could not read the state of $(redact_aws <<<"$sid"): $(head -1 <<<"$out" | redact_aws)"
+  fi
+  jq -e 'any(.[]?; index("AWSCURRENT"))' <<<"$out" >/dev/null 2>&1
 }
 
 # Write without putting the value on a command line.
