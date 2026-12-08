@@ -140,7 +140,10 @@ Before deploying any layer, ensure you have:
 
 1. **AWS Account**: Access to an AWS account with appropriate permissions
 2. **AWS CLI**: Configured with credentials or IAM role (version 2.x recommended)
-3. **Terraform**: Version >= 1.5.0
+3. **Terraform**: Version >= 1.11.0. Each layer declares its own floor in
+   `versions.tf` — `>= 1.10.0` for most, `>= 1.11.0` for `04-data-and-ai` — so
+   1.11.0 is the lowest version that initialises every layer. CI validates
+   with 1.14.0; see [Reproducing the CI checks](#reproducing-the-ci-checks).
 4. **Git**: For cloning the repository
 5. **Session Manager Plugin**: For accessing EC2 instances via SSM (optional, for infrastructure layer)
 6. **Unique AI ACR Credentials**: Access to the Unique container registry (Azure ACR) for pulling application images. Contact [Unique AI](https://unique.ch) to obtain your registry credentials.
@@ -450,7 +453,33 @@ This repository includes a [gitleaks](https://github.com/gitleaks/gitleaks) conf
 ./scripts/scan-secrets.sh --commit --commit-hash abc123
 ```
 
-**Installation**: `brew install gitleaks`
+**Installation**: `brew install gitleaks`. CI pins 8.30.0, and the scan is
+version-sensitive — see [Reproducing the CI checks](#reproducing-the-ci-checks)
+for running it at the pinned version.
+
+### Reproducing the CI checks
+
+`.scripts/local-ci.sh` runs the pull-request checks with the exact tool
+versions the workflows pin. It reads those versions out of
+`.github/workflows`, so it follows CI whenever a pin moves and there is no
+second list to keep in step:
+
+```bash
+.scripts/local-ci.sh              # every layer
+.scripts/local-ci.sh 03-infrastructure
+```
+
+It downloads terraform, tflint and kubeconform at the pinned versions into
+your cache directory (`~/.cache/hello-aws-ci` by default), verifies their
+SHA-256 checksums and puts them ahead of `PATH`, so whichever versions you
+have installed system-wide do not matter. trivy, checkov, helm and gitleaks
+are not downloaded: the script compares what you have against the pin, and if
+any of them is missing or at the wrong version it stops before running
+anything and prints the command that installs the right one.
+
+`scripts/validate.sh` is the lighter alternative: it checks a single layer
+with whatever tools are on `PATH` and skips the ones that are missing. It does
+not pin anything, so a clean run there is weaker evidence than `local-ci.sh`.
 
 ### Git Hooks
 

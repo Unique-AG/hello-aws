@@ -184,9 +184,10 @@ echo -e "${YELLOW}🔍 Checking prerequisites...${NC}"
 # Check if Terraform is installed
 if ! command -v terraform &>/dev/null; then
   echo -e "${RED}❌ Error: Terraform is not installed${NC}"
-  echo -e "${YELLOW}   Please install Terraform:${NC}"
+  echo -e "${YELLOW}   Every layer declares its own floor in versions.tf; 1.11.0 initialises all of them.${NC}"
   echo -e "${YELLOW}   macOS: brew install terraform${NC}"
   echo -e "${YELLOW}   Linux: See https://www.terraform.io/downloads${NC}"
+  echo -e "${YELLOW}   To run the checks at the versions CI pins instead: .scripts/local-ci.sh${NC}"
   exit 1
 fi
 
@@ -519,10 +520,13 @@ if [[ "$TFLINT_AVAILABLE" == "false" ]]; then
   echo -e "   ${YELLOW}Install tflint:${NC} brew install tflint"
 fi
 if [[ "$TRIVY_AVAILABLE" == "false" ]]; then
-  echo -e "   ${YELLOW}Install trivy:${NC} brew install trivy"
+  echo -e "   ${YELLOW}Install trivy:${NC} brew install trivy  (CI pins ${TRIVY_PINNED_VERSION})"
 fi
 if [[ "$CHECKOV_AVAILABLE" == "false" ]]; then
-  echo -e "   ${YELLOW}Install checkov:${NC} pip install checkov"
+  echo -e "   ${YELLOW}Install checkov:${NC} pip install checkov==${CHECKOV_PINNED_VERSION}"
 fi
+# Both tools report different findings between versions, so an unpinned
+# install can pass here and fail the same layer in CI.
+echo -e "   ${YELLOW}Or run every check at the versions CI pins:${NC} .scripts/local-ci.sh"
 echo ""
 
