@@ -78,7 +78,8 @@ locals {
     # iam
     "iam:GetInstanceProfile", "iam:GetOpenIDConnectProvider", "iam:GetPolicy",
     "iam:GetPolicyVersion", "iam:GetRole", "iam:GetRolePolicy", "iam:GetUser",
-    "iam:GetUserPolicy", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole",
+    "iam:GetUserPolicy", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfileTags",
+    "iam:ListInstanceProfilesForRole", "iam:ListOpenIDConnectProviderTags",
     "iam:ListPolicyTags", "iam:ListPolicyVersions", "iam:ListRolePolicies", "iam:ListRoleTags",
     "iam:ListUserPolicies", "iam:ListUsers",
     # inspector2
@@ -173,10 +174,11 @@ locals {
     "ec2:DetachInternetGateway", "ec2:DisableEbsEncryptionByDefault", "ec2:DisableImage",
     "ec2:DisassociateAddress", "ec2:DisassociateRouteTable", "ec2:DisassociateVpcCidrBlock",
     "ec2:EnableEbsEncryptionByDefault", "ec2:ImportSnapshot", "ec2:ModifyEbsDefaultKmsKeyId",
-    "ec2:ModifyLaunchTemplate", "ec2:ModifyTransitGatewayVpcAttachment",
-    "ec2:ModifyVpcAttribute", "ec2:ModifyVpcEndpoint", "ec2:RegisterImage",
-    "ec2:ReleaseAddress", "ec2:RevokeSecurityGroupEgress", "ec2:RevokeSecurityGroupIngress",
-    "ec2:RunInstances", "ec2:TerminateInstances",
+    "ec2:ModifyLaunchTemplate", "ec2:ModifySubnetAttribute",
+    "ec2:ModifyTransitGatewayVpcAttachment", "ec2:ModifyVpcAttribute", "ec2:ModifyVpcEndpoint",
+    "ec2:RegisterImage", "ec2:ReleaseAddress", "ec2:ReplaceRoute",
+    "ec2:RevokeSecurityGroupEgress", "ec2:RevokeSecurityGroupIngress", "ec2:RunInstances",
+    "ec2:TerminateInstances",
     # ecr
     "ecr:BatchDeleteImage", "ecr:CompleteLayerUpload", "ecr:CreatePullThroughCacheRule",
     "ecr:CreateRepository", "ecr:DeleteLifecyclePolicy", "ecr:DeletePullThroughCacheRule",
@@ -189,14 +191,15 @@ locals {
     "eks:CreatePodIdentityAssociation", "eks:DeleteAccessEntry", "eks:DeleteAddon",
     "eks:DeleteCluster", "eks:DeleteFargateProfile", "eks:DeleteNodegroup",
     "eks:DeletePodIdentityAssociation", "eks:DeregisterCluster", "eks:DisassociateAccessPolicy",
-    "eks:UpdateAccessEntry", "eks:UpdateAddon", "eks:UpdateClusterConfig",
-    "eks:UpdateClusterVersion", "eks:UpdateNodegroupConfig", "eks:UpdateNodegroupVersion",
-    "eks:UpdatePodIdentityAssociation",
+    "eks:TagResource", "eks:UntagResource", "eks:UpdateAccessEntry", "eks:UpdateAddon",
+    "eks:UpdateClusterConfig", "eks:UpdateClusterVersion", "eks:UpdateNodegroupConfig",
+    "eks:UpdateNodegroupVersion", "eks:UpdatePodIdentityAssociation",
     # elasticache
     "elasticache:AddTagsToResource", "elasticache:CreateCacheParameterGroup",
     "elasticache:CreateCacheSubnetGroup", "elasticache:CreateReplicationGroup",
     "elasticache:DeleteCacheCluster", "elasticache:DeleteCacheParameterGroup",
     "elasticache:DeleteCacheSubnetGroup", "elasticache:DeleteReplicationGroup",
+    "elasticache:ModifyCacheParameterGroup", "elasticache:ModifyCacheSubnetGroup",
     "elasticache:ModifyReplicationGroup",
     # elasticfilesystem
     "elasticfilesystem:CreateFileSystem", "elasticfilesystem:CreateMountTarget",
@@ -208,7 +211,8 @@ locals {
     "elasticloadbalancing:CreateLoadBalancer", "elasticloadbalancing:CreateTargetGroup",
     "elasticloadbalancing:DeleteListener", "elasticloadbalancing:DeleteLoadBalancer",
     "elasticloadbalancing:DeleteTargetGroup", "elasticloadbalancing:DeregisterTargets",
-    "elasticloadbalancing:ModifyLoadBalancerAttributes",
+    "elasticloadbalancing:ModifyListener", "elasticloadbalancing:ModifyLoadBalancerAttributes",
+    "elasticloadbalancing:ModifyTargetGroup",
     "elasticloadbalancing:ModifyTargetGroupAttributes", "elasticloadbalancing:RegisterTargets",
     "elasticloadbalancing:RemoveTags",
     # events
@@ -227,9 +231,10 @@ locals {
     "iam:DeletePolicyVersion", "iam:DeleteRole", "iam:DeleteRolePolicy",
     "iam:DeleteServiceLinkedRole", "iam:DeleteUser", "iam:DeleteUserPolicy",
     "iam:DetachRolePolicy", "iam:DetachUserPolicy", "iam:PassRole", "iam:PutRolePolicy",
-    "iam:PutUserPolicy", "iam:RemoveRoleFromInstanceProfile", "iam:TagPolicy", "iam:TagRole",
-    "iam:TagUser", "iam:UntagInstanceProfile", "iam:UntagOpenIDConnectProvider",
-    "iam:UntagPolicy", "iam:UntagRole", "iam:UntagUser", "iam:UpdateAssumeRolePolicy",
+    "iam:PutUserPolicy", "iam:RemoveRoleFromInstanceProfile", "iam:TagInstanceProfile",
+    "iam:TagOpenIDConnectProvider", "iam:TagPolicy", "iam:TagRole", "iam:TagUser",
+    "iam:UntagInstanceProfile", "iam:UntagOpenIDConnectProvider", "iam:UntagPolicy",
+    "iam:UntagRole", "iam:UntagUser", "iam:UpdateAssumeRolePolicy",
     "iam:UpdateOpenIDConnectProvider", "iam:UpdateRole", "iam:UpdateUser",
     # inspector2
     "inspector2:Disable", "inspector2:Enable",
@@ -237,7 +242,8 @@ locals {
     "kms:CancelKeyDeletion", "kms:CreateAlias", "kms:CreateGrant", "kms:CreateKey",
     "kms:DeleteAlias", "kms:DisableKey", "kms:DisableKeyRotation", "kms:EnableKeyRotation",
     "kms:GenerateDataKey", "kms:GenerateDataKeyWithoutPlaintext", "kms:PutKeyPolicy",
-    "kms:RetireGrant", "kms:RevokeGrant", "kms:ScheduleKeyDeletion", "kms:UpdateAlias",
+    "kms:RetireGrant", "kms:RevokeGrant", "kms:ScheduleKeyDeletion", "kms:TagResource",
+    "kms:UntagResource", "kms:UpdateAlias",
     # logs
     "logs:AssociateKmsKey", "logs:CreateLogGroup", "logs:DeleteLogGroup",
     "logs:DeleteLogStream", "logs:DeleteResourcePolicy", "logs:DeleteRetentionPolicy",
@@ -250,7 +256,7 @@ locals {
     "rds:AddTagsToResource", "rds:CreateDBCluster", "rds:CreateDBClusterParameterGroup",
     "rds:CreateDBInstance", "rds:CreateDBSubnetGroup", "rds:DeleteDBCluster",
     "rds:DeleteDBClusterParameterGroup", "rds:DeleteDBInstance", "rds:DeleteDBSubnetGroup",
-    "rds:ModifyDBCluster", "rds:ModifyDBInstance",
+    "rds:ModifyDBCluster", "rds:ModifyDBInstance", "rds:ModifyDBSubnetGroup",
     # route53
     "route53:AssociateVPCWithHostedZone", "route53:DisassociateVPCFromHostedZone",
     # s3

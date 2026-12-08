@@ -32,8 +32,13 @@ RENAME = {
 }
 # Teardown and lifecycle actions the noun matcher cannot reach.
 EXTRA = {
-    "kms": ["ScheduleKeyDeletion", "CancelKeyDeletion", "DisableKey", "RevokeGrant", "RetireGrant"],
-    "ec2": ["DeleteNetworkInterface", "DeleteSnapshot", "DeleteLaunchTemplateVersions", "DeleteVolume"],
+    # TagResource: the keys inherit default_tags, so CreateKey sends tags.
+    "kms": ["ScheduleKeyDeletion", "CancelKeyDeletion", "DisableKey", "RevokeGrant", "RetireGrant",
+            "TagResource", "UntagResource"],
+    # Replace is in neither MAKE nor BREAK and ModifySubnetAttribute's noun does
+    # not match CreateSubnet's, so noun() cannot reach either.
+    "ec2": ["DeleteNetworkInterface", "DeleteSnapshot", "DeleteLaunchTemplateVersions", "DeleteVolume",
+            "ReplaceRoute", "ModifySubnetAttribute"],
     "elasticloadbalancing": ["RemoveTags", "AddTags"],
     "s3": ["DeleteBucket", "DeleteObject", "DeleteObjectVersion", "AbortMultipartUpload",
            "ListBucketVersions", "PutBucketLogging"],
@@ -52,13 +57,17 @@ EXTRA = {
     # rather than a PutRolePolicy, and creating a tagged one needs TagPolicy.
     "iam": ["DeleteRolePolicy", "RemoveRoleFromInstanceProfile", "TagRole", "UntagRole",
             "ListRoleTags", "CreatePolicyVersion", "DeletePolicyVersion", "ListPolicyVersions",
-            "TagPolicy", "UntagPolicy", "ListPolicyTags", "ListAttachedRolePolicies"],
+            "TagPolicy", "UntagPolicy", "ListPolicyTags", "ListAttachedRolePolicies",
+            "TagOpenIDConnectProvider", "UntagOpenIDConnectProvider",
+            "ListOpenIDConnectProviderTags",
+            "TagInstanceProfile", "UntagInstanceProfile", "ListInstanceProfileTags"],
     # data.aws_ssm_parameter resolves the management server AMI.
     "ssm": ["GetParameter", "GetParameters"],
     # The noun matcher cannot reach these: CreateCluster gives "cluster",
     # UpdateClusterVersion gives "clusterversion".
     "eks": ["DeleteNodegroup", "DeletePodIdentityAssociation",
-            "UpdateClusterConfig", "UpdateClusterVersion"],
+            "UpdateClusterConfig", "UpdateClusterVersion",
+            "TagResource", "UntagResource"],
 }
 # Declared in HCL behind a feature flag, so six weeks of CloudTrail never saw them.
 FLAGGED = {
@@ -79,6 +88,8 @@ IMPLICIT = {"iam": ["PassRole"]}
 # AWS marks these IsWrite, but a terraform refresh calls them to read an
 # encrypted resource. GenerateDataKey stays a write.
 READ_OVERRIDE = {"kms": {"Decrypt"}}
+
+SOURCES = ("EXTRA", "FLAGGED", "IMPLICIT", "RENAME", "READ_OVERRIDE")
 
 MAKE = ("Create", "Put", "Add", "Associate", "Attach", "Register", "Allocate", "Authorize",
         "Enable", "Tag", "Run", "Import", "Request", "Initiate", "Set", "Modify", "Update")
@@ -114,7 +125,19 @@ def retained_actions():
             for a in acts}
 
 
+def check_no_shadowed_keys():
+    """A duplicate dict key drops the earlier entry silently."""
+    import ast, collections
+    for node in ast.walk(ast.parse(Path(__file__).read_text())):
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in SOURCES:
+            keys = [k.value for k in node.value.keys]
+            dupes = [k for k, n in collections.Counter(keys).items() if n > 1]
+            if dupes:
+                sys.exit(f"{node.targets[0].id} has duplicate keys: {dupes}")
+
+
 def derive():
+    check_no_shadowed_keys()
     observed = json.loads(OBSERVED.read_text())
     services = sorted(set(observed) | set(FLAGGED) | set(IMPLICIT) |
                       {s for s, _ in retained_actions()} | set(EXTRA))
@@ -130,7 +153,8 @@ def derive():
     for svc in services:  # teardown and in-place-update counterparts, by noun
         made = {noun(a) for a in final[svc] if a.startswith(MAKE) and noun(a)}
         final[svc] |= {c for c in ref[svc]
-                       if (c.startswith(BREAK) or c.startswith("Update")) and noun(c) in made}
+                       if (c.startswith(BREAK) or c.startswith(("Update", "Modify")))
+                       and noun(c) in made}
     for src in (EXTRA, FLAGGED, IMPLICIT):
         for svc, actions in src.items():
             for a in actions:
