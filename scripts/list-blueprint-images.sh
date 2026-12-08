@@ -201,7 +201,10 @@ sort -u "$UNRESOLVED" | awk 'NF' >"$WORK/unresolved.sorted"
 u=$(awk 'END { print NR + 0 }' "$WORK/unresolved.sorted")
 
 if $JSON; then
-  printf '{"images":%s,"unresolved":%s}\n' \
+  # The registry is recorded with the list so a consumer never has to work out
+  # for itself which one these images were resolved against.
+  printf '{"registry":%s,"images":%s,"unresolved":%s}\n' \
+    "$(jq -R -n --arg r "$(thirdparty_registry)" '$r')" \
     "$(jq -R -s -c 'split("\n") | map(select(length > 0))' "$WORK/final")" "$u"
 else
   cat "$WORK/final"

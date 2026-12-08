@@ -52,12 +52,16 @@ jobs:
         with:
           ref: deploy/${{ inputs.environment || 'sbx' }}
 
-      # The script comes from trunk so a deploy branch cannot pin an old one.
-      - name: Take the inventory script from main
+      # The scripts come from trunk so a deploy branch cannot pin an old one,
+      # and neither can it pin an older list of registry exceptions.
+      - name: Take the inventory scripts from main
         run: |
           set -euo pipefail
           git fetch origin main --depth=1
-          git checkout origin/main -- scripts/list-blueprint-images.sh
+          git checkout origin/main -- \
+            scripts/list-blueprint-images.sh \
+            scripts/check-image-registry.py \
+            scripts/image-registry-exceptions.json
 
       - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
         with:
@@ -113,6 +117,28 @@ jobs:
             echo "::warning::${UNRESOLVED} source(s) did not resolve; their images were not scanned."
           fi
 
+      - name: Check every image resolves from the configured registry
+        run: |
+          set -uo pipefail
+          python3 scripts/check-image-registry.py --selftest > registry.selftest 2>&1
+          selftest=$?
+          python3 scripts/check-image-registry.py inventory.json > registry.txt 2>&1
+          rc=$?
+          {
+            echo "### Registry origin"
+            echo
+            echo '```'
+            cat registry.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$selftest" -ne 0 ]; then
+            cat registry.selftest
+            echo "::error::The registry check's own tests fail, so its verdict means nothing."
+            exit 1
+          fi
+          cat registry.txt
+          [ "$rc" -eq 0 ] || exit 1
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
@@ -120,6 +146,7 @@ jobs:
           path: |
             inventory.json
             inventory.err
+            registry.txt
           retention-days: 30
           if-no-files-found: warn
 
