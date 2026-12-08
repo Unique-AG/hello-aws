@@ -72,7 +72,16 @@ jobs:
       - name: Record the deploy revision this run drives
         # Read before and after: a push to the deploy branch mid-run would mean
         # the numbers no longer describe one cluster state.
-        run: echo "DEPLOY_SHA_START=$(git ls-remote origin refs/heads/deploy/sbx | cut -f1)" >> "$GITHUB_ENV"
+        run: |
+          set -euo pipefail
+          sha=$(git ls-remote origin refs/heads/deploy/sbx | cut -f1)
+          # An empty read would record deploy_start="", which no later SHA can
+          # equal — the run would cost a full load before the gate rejected it.
+          if [[ -z "$sha" ]]; then
+            echo "::error::deploy/sbx could not be read, so this run cannot say which revision it drove."
+            exit 1
+          fi
+          echo "DEPLOY_SHA_START=${sha}" >> "$GITHUB_ENV"
 
       # Pinning the action does not pin k6: k6-version has no default, so an
       # unset one installs whatever is latest on the day the gate runs.
