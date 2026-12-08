@@ -112,17 +112,20 @@ for category in ("System", "Chat", "Conduct"):
 # --- Pinned tool versions in the root README --------------------------------
 # The README table is the only place a contributor is told which versions to
 # install, and .github/workflows is the only place they are declared.
+# Each pattern starts at the beginning of a line and refuses a `#` before the
+# key, so a commented-out pin cannot be read as the live one, and tolerates
+# the value being quoted.
 TOOL_PINS = (
-    ("terraform", ".github/workflows/tf.validate.yaml", r"terraform_version: '([^']+)'"),
-    ("tflint", ".github/workflows/tf.validate.yaml", r"tflint_version: (v[\d.]+)"),
-    ("trivy", ".github/workflows/tf.validate.yaml", r"(?s)trivy-action@.{0,400}?\n\s+version: (v[\d.]+)"),
+    ("terraform", ".github/workflows/tf.validate.yaml", r"^[^#\n]*?\bterraform_version:\s*['\"]?([\d.]+)"),
+    ("tflint", ".github/workflows/tf.validate.yaml", r"^[^#\n]*?\btflint_version:\s*['\"]?(v[\d.]+)"),
+    ("trivy", ".github/workflows/tf.validate.yaml", r"(?s)trivy-action@.{0,400}?\n\s+version:\s*['\"]?(v[\d.]+)"),
     # Declared in the workflow today; moves to the pinned requirements input
     # when checkov is installed from a lock file.
-    ("checkov", ("scripts/checkov-requirements.in", ".github/workflows/tf.validate.yaml"), r"checkov==([\d.]+)"),
-    ("helm", ".github/workflows/charts.validate.yaml", r"(?s)setup-helm@.{0,400}?\n\s+version: (v[\d.]+)"),
-    ("kubeconform", ".github/workflows/charts.validate.yaml", r"KUBECONFORM_VERSION: (v[\d.]+)"),
-    ("gitleaks", ".github/workflows/secret.scan.yaml", r"GITLEAKS_VERSION: '([^']+)'"),
-    ("shellcheck", ".github/workflows/shell.validate.yaml", r"SHELLCHECK_VERSION: (v[\d.]+)"),
+    ("checkov", ("scripts/checkov-requirements.in", ".github/workflows/tf.validate.yaml"), r"^[^#\n]*?\bcheckov==([\d.]+)"),
+    ("helm", ".github/workflows/charts.validate.yaml", r"(?s)setup-helm@.{0,400}?\n\s+version:\s*['\"]?(v[\d.]+)"),
+    ("kubeconform", ".github/workflows/charts.validate.yaml", r"^[^#\n]*?\bKUBECONFORM_VERSION:\s*['\"]?(v[\d.]+)"),
+    ("gitleaks", ".github/workflows/secret.scan.yaml", r"^[^#\n]*?\bGITLEAKS_VERSION:\s*['\"]?([\d.]+)"),
+    ("shellcheck", ".github/workflows/shell.validate.yaml", r"^[^#\n]*?\bSHELLCHECK_VERSION:\s*['\"]?(v[\d.]+)"),
 )
 for tool, sources, pattern in TOOL_PINS:
     if isinstance(sources, str):
@@ -131,7 +134,7 @@ for tool, sources, pattern in TOOL_PINS:
     if not (ROOT / workflow).exists():
         failures.append(f"{tool} pin: none of {sources} exists")
         continue
-    real = re.findall(pattern, read(workflow))
+    real = re.findall(pattern, read(workflow), re.M)
     if len(real) != 1:
         failures.append(
             f"{tool} pin: expected exactly one match for /{pattern}/ in {workflow}, found {len(real)}"
