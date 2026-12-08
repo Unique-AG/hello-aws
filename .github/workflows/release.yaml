@@ -198,20 +198,34 @@ jobs:
             exit 0
           fi
 
-          run_id=$(gh run list --workflow=load-test.yaml --commit "$TARGET" --limit 20 \
-            --json databaseId,conclusion,createdAt \
-            --jq '[.[] | select(.conclusion == "success")]
-                  | sort_by(.createdAt) | last | .databaseId // empty')
-          if [[ -z "$run_id" ]]; then
-            echo "::error::No successful load test at ${TARGET}. Run load-test.yaml against the candidate, or publish with a recorded CISO exception."
-            exit 1
-          fi
-          work=$(mktemp -d)
-          if ! gh run download "$run_id" -n load-validation -D "$work" 2>/dev/null; then
-            echo "::error::Load test run ${run_id} published no evidence."
-            exit 1
-          fi
           deploy_now=$(git ls-remote origin refs/heads/deploy/sbx | cut -f1)
+          if [[ -z "$deploy_now" ]]; then
+            echo "::error::deploy/sbx could not be read, so no load test can be tied to it."
+            exit 1
+          fi
+          # Searched by what the evidence records: a workflow_call run belongs
+          # to its caller and a repository_dispatch run carries the branch tip.
+          work=$(mktemp -d)
+          evidence="${work}/load/validation.json"
+          run_id=""
+          candidates=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=load-validation&per_page=100" \
+            --jq '[.artifacts[] | select(.expired == false and .workflow_run.id != null)]
+                  | sort_by(.created_at) | reverse | .[0:25] | .[].workflow_run.id') || candidates=""
+          for candidate in $candidates; do
+            rm -rf "${work}/load"
+            gh run download "$candidate" -n load-validation -D "${work}/load" 2>/dev/null || continue
+            jq -e --arg target "$TARGET" '.target == $target' "$evidence" >/dev/null 2>&1 || continue
+            conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${candidate}" \
+              --jq '.conclusion') || conclusion=""
+            [[ "$conclusion" == "success" ]] || continue
+            run_id="$candidate"
+            break
+          done
+          if [[ -z "$run_id" ]]; then
+            echo "::error::No successful load test at ${TARGET}. Run load-test.yaml against the commit being released, or publish with a recorded CISO exception."
+            exit 1
+          fi
           # answered > 0 so a run that asked nothing cannot satisfy the targets,
           # and deploy_pins so the load fell on a cluster carrying this release.
           if ! jq -e --arg target "$TARGET" --arg deploy "$deploy_now" --arg base "$BASE" '
@@ -221,18 +235,18 @@ jobs:
                  and .deploy_end == $deploy
                  and .deploy_pins == [$base]
                  and .measured.answered > 0
-               ' "${work}/validation.json" >/dev/null; then
+               ' "$evidence" >/dev/null; then
             echo "::error::Evidence from load test run ${run_id} does not clear the gate."
-            jq . "${work}/validation.json"
+            jq . "$evidence"
             echo "deploy/sbx is now ${deploy_now}"
             exit 1
           fi
           echo "Load-tested by run ${run_id} against deploy/sbx ${deploy_now}:"
-          jq -c '.measured' "${work}/validation.json"
+          jq -c '.measured' "$evidence"
           # Stripped to one line before it reaches GITHUB_ENV: this came from a
           # downloaded artifact, and a newline there would declare a variable.
           note=$(jq -r '"Load test: PASS — p50 \(.measured.p50_ms)ms, p95 \(.measured.p95_ms)ms, p99 \(.measured.p99_ms)ms, \(.measured.error_rate) errors at \(.load.rate_per_minute)/min for \(.load.duration)"' \
-                  "${work}/validation.json" | tr -d '\n\r')
+                  "$evidence" | tr -d '\n\r')
           printf 'RELEASE_LOAD_NOTE=%s\n' "$note" >> "$GITHUB_ENV"
 
       - name: Create the tag

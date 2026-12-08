@@ -106,8 +106,11 @@ engineering lead.**
 
 `load-test.yaml` has three triggers:
 
-- `workflow_dispatch` — run it by hand against the current tip, with the
-  rate, duration and release candidate as inputs.
+- `workflow_dispatch` — run it by hand against the commit being released, with
+  the rate, duration and release candidate as inputs. On a first release that
+  is the tip of `main`; re-publishing an existing tag needs a run started from
+  that tag, because the gate matches the evidence to the commit it drove and
+  rejects a run made at a tip that has since moved.
 - `workflow_call` — for another workflow in this repository.
 - `repository_dispatch`, type `monorepo-release` — the intended automatic
   path: the monorepo's release workflow fires it when a release is cut, so the
@@ -169,6 +172,12 @@ public, so no answer text and no request body ever reaches the file.
 - `deploy_pins` is exactly the release version — the load fell on a cluster
   carrying this release,
 - `measured.answered > 0`.
+
+It finds that evidence by reading the recent `load-validation` artifacts and
+keeping the newest whose `target` is the commit being released. Searching the
+artifacts rather than the runs is what lets all three triggers count: a
+`workflow_call` run belongs to its caller, and a `repository_dispatch` run
+records the branch tip as its own commit.
 
 ## What a passing run does not prove
 
