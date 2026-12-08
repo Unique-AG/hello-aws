@@ -124,10 +124,10 @@ locals {
   pipeline_write_actions = [
     # acm
     "acm:AddTagsToCertificate", "acm:DeleteCertificate", "acm:RemoveTagsFromCertificate",
-    "acm:RequestCertificate", "acm:RevokeCertificate",
+    "acm:RequestCertificate", "acm:RevokeCertificate", "acm:UpdateCertificate",
     # aps
     "aps:CreateLoggingConfiguration", "aps:CreateWorkspace", "aps:DeleteLoggingConfiguration",
-    "aps:DeleteWorkspace",
+    "aps:DeleteWorkspace", "aps:UpdateLoggingConfiguration",
     # bedrock
     "bedrock:CreateInferenceProfile", "bedrock:DeleteInferenceProfile",
     "bedrock:DeleteModelInvocationLoggingConfiguration",
@@ -136,6 +136,8 @@ locals {
     "bedrock-agentcore:CreateGateway", "bedrock-agentcore:CreateGatewayTarget",
     "bedrock-agentcore:CreateWorkloadIdentity", "bedrock-agentcore:DeleteGateway",
     "bedrock-agentcore:DeleteGatewayTarget", "bedrock-agentcore:DeleteWorkloadIdentity",
+    "bedrock-agentcore:UpdateGateway", "bedrock-agentcore:UpdateGatewayTarget",
+    "bedrock-agentcore:UpdateWorkloadIdentity",
     # budgets
     "budgets:ModifyBudget",
     # chatbot
@@ -147,11 +149,11 @@ locals {
     "cloudformation:UpdateResource",
     # cloudfront
     "cloudfront:CreateVpcOrigin", "cloudfront:DeleteResourcePolicy",
-    "cloudfront:DeleteVpcOrigin", "cloudfront:PutResourcePolicy",
+    "cloudfront:DeleteVpcOrigin", "cloudfront:PutResourcePolicy", "cloudfront:UpdateVpcOrigin",
     # cloudwatch
     "cloudwatch:DeleteAlarms", "cloudwatch:PutCompositeAlarm", "cloudwatch:PutMetricAlarm",
     # codebuild
-    "codebuild:CreateProject", "codebuild:DeleteProject",
+    "codebuild:CreateProject", "codebuild:DeleteProject", "codebuild:UpdateProject",
     # ec2
     "ec2:AllocateAddress", "ec2:AssociateDhcpOptions", "ec2:AssociateRouteTable",
     "ec2:AssociateVpcCidrBlock", "ec2:AttachInternetGateway",
@@ -177,14 +179,16 @@ locals {
     "ecr:BatchDeleteImage", "ecr:CompleteLayerUpload", "ecr:CreatePullThroughCacheRule",
     "ecr:CreateRepository", "ecr:DeleteLifecyclePolicy", "ecr:DeletePullThroughCacheRule",
     "ecr:DeleteRepository", "ecr:InitiateLayerUpload", "ecr:PutImage", "ecr:PutLifecyclePolicy",
-    "ecr:PutRegistryScanningConfiguration", "ecr:UploadLayerPart",
+    "ecr:PutRegistryScanningConfiguration", "ecr:UpdatePullThroughCacheRule",
+    "ecr:UploadLayerPart",
     # eks
     "eks:AssociateAccessPolicy", "eks:CreateAccessEntry", "eks:CreateAddon",
     "eks:CreateCluster", "eks:CreateFargateProfile", "eks:CreateNodegroup",
     "eks:CreatePodIdentityAssociation", "eks:DeleteAccessEntry", "eks:DeleteAddon",
     "eks:DeleteCluster", "eks:DeleteFargateProfile", "eks:DeleteNodegroup",
     "eks:DeletePodIdentityAssociation", "eks:DeregisterCluster", "eks:DisassociateAccessPolicy",
-    "eks:UpdateNodegroupConfig", "eks:UpdateNodegroupVersion",
+    "eks:UpdateAccessEntry", "eks:UpdateAddon", "eks:UpdateNodegroupConfig",
+    "eks:UpdateNodegroupVersion", "eks:UpdatePodIdentityAssociation",
     # elasticache
     "elasticache:AddTagsToResource", "elasticache:CreateCacheParameterGroup",
     "elasticache:CreateCacheSubnetGroup", "elasticache:CreateReplicationGroup",
@@ -195,6 +199,7 @@ locals {
     "elasticfilesystem:CreateFileSystem", "elasticfilesystem:CreateMountTarget",
     "elasticfilesystem:DeleteFileSystem", "elasticfilesystem:DeleteMountTarget",
     "elasticfilesystem:TagResource", "elasticfilesystem:UntagResource",
+    "elasticfilesystem:UpdateFileSystem",
     # elasticloadbalancing
     "elasticloadbalancing:AddTags", "elasticloadbalancing:CreateListener",
     "elasticloadbalancing:CreateLoadBalancer", "elasticloadbalancing:CreateTargetGroup",
@@ -221,6 +226,7 @@ locals {
     "iam:PutRolePolicy", "iam:PutUserPolicy", "iam:RemoveRoleFromInstanceProfile",
     "iam:TagRole", "iam:TagUser", "iam:UntagInstanceProfile", "iam:UntagOpenIDConnectProvider",
     "iam:UntagRole", "iam:UntagUser", "iam:UpdateAssumeRolePolicy",
+    "iam:UpdateOpenIDConnectProvider", "iam:UpdateRole", "iam:UpdateUser",
     # inspector2
     "inspector2:Disable", "inspector2:Enable",
     # kms
@@ -228,6 +234,7 @@ locals {
     "kms:Decrypt", "kms:DeleteAlias", "kms:DisableKey", "kms:DisableKeyRotation",
     "kms:EnableKeyRotation", "kms:GenerateDataKey", "kms:GenerateDataKeyWithoutPlaintext",
     "kms:PutKeyPolicy", "kms:RetireGrant", "kms:RevokeGrant", "kms:ScheduleKeyDeletion",
+    "kms:UpdateAlias",
     # logs
     "logs:AssociateKmsKey", "logs:CreateLogGroup", "logs:DeleteLogGroup",
     "logs:DeleteLogStream", "logs:DeleteResourcePolicy", "logs:DeleteRetentionPolicy",
@@ -235,7 +242,7 @@ locals {
     "logs:TagResource", "logs:UntagLogGroup", "logs:UntagResource",
     # ram
     "ram:AssociateResourceShare", "ram:CreateResourceShare", "ram:DeleteResourceShare",
-    "ram:DisassociateResourceShare",
+    "ram:DisassociateResourceShare", "ram:UpdateResourceShare",
     # rds
     "rds:AddTagsToResource", "rds:CreateDBCluster", "rds:CreateDBClusterParameterGroup",
     "rds:CreateDBInstance", "rds:CreateDBSubnetGroup", "rds:DeleteDBCluster",
@@ -253,7 +260,7 @@ locals {
     "secretsmanager:CreateSecret", "secretsmanager:DeleteResourcePolicy",
     "secretsmanager:DeleteSecret", "secretsmanager:PutResourcePolicy",
     "secretsmanager:PutSecretValue", "secretsmanager:RestoreSecret",
-    "secretsmanager:TagResource", "secretsmanager:UntagResource",
+    "secretsmanager:TagResource", "secretsmanager:UntagResource", "secretsmanager:UpdateSecret",
     # servicequotas
     "servicequotas:RequestServiceQuotaIncrease",
     # sns

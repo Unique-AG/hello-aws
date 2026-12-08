@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OBSERVED = ROOT / "scripts/pipeline-observed-actions.json"
-POLICY = ROOT / "01-bootstrap/terraform/iam-policies.tf"
+RETAINED = ROOT / "scripts/pipeline-retained-actions.json"
 OUT = ROOT / "01-bootstrap/terraform/iam-pipeline-actions.tf"
 INDEX = "https://servicereference.us-east-1.amazonaws.com/"
 
@@ -111,18 +111,21 @@ def noun(name):
     return None
 
 
-def explicit_actions_in_policy():
-    """Actions the current policy names outright. Wildcards are ignored."""
-    text = POLICY.read_text()
-    doc = text[text.index('data "aws_iam_policy_document" "github_actions_deploy"'):]
-    allow = doc[:doc.index('sid    = "DenyDangerousActions"')]
-    return {(m.group(1), m.group(2)) for m in re.finditer(r'"([a-z0-9-]+):([A-Za-z0-9]+)"', allow)}
+def retained_actions():
+    """Actions the pre-narrowing policy named outright, frozen at that commit.
+
+    Read from a file rather than parsed out of the policy: this script
+    rewrites that policy's input, so parsing it would make the generator
+    depend on its own output.
+    """
+    return {(svc, a) for svc, acts in json.loads(RETAINED.read_text()).items()
+            for a in acts}
 
 
 def derive():
     observed = json.loads(OBSERVED.read_text())
     services = sorted(set(observed) | set(FLAGGED) | set(IMPLICIT) |
-                      {s for s, _ in explicit_actions_in_policy()} | set(EXTRA))
+                      {s for s, _ in retained_actions()} | set(EXTRA))
     services = [s for s in services if s not in ("organizations", "account")]
     ref = fetch_reference(services)
 
@@ -132,16 +135,17 @@ def derive():
             a = RENAME.get(svc, {}).get(a, a)
             if a in ref[svc]:
                 final[svc].add(a)
-    for svc in services:  # teardown counterparts, matched on the resource noun
+    for svc in services:  # teardown and in-place-update counterparts, by noun
         made = {noun(a) for a in final[svc] if a.startswith(MAKE) and noun(a)}
-        final[svc] |= {c for c in ref[svc] if c.startswith(BREAK) and noun(c) in made}
+        final[svc] |= {c for c in ref[svc]
+                       if (c.startswith(BREAK) or c.startswith("Update")) and noun(c) in made}
     for src in (EXTRA, FLAGGED, IMPLICIT):
         for svc, actions in src.items():
             for a in actions:
                 if a not in ref.get(svc, {}):
                     sys.exit(f"{svc}:{a} is not a valid action")
                 final[svc].add(a)
-    for svc, a in explicit_actions_in_policy():  # never drop a deliberate grant
+    for svc, a in retained_actions():  # never drop a deliberate grant
         if svc in ref and a in ref[svc]:
             final[svc].add(a)
     return {s: {"read": sorted(a for a in v if not ref[s][a]["IsWrite"]),
