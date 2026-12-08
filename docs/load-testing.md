@@ -106,11 +106,14 @@ engineering lead.**
 
 `load-test.yaml` has three triggers:
 
-- `workflow_dispatch` — run it by hand against the commit being released, with
-  the rate, duration and release candidate as inputs. On a first release that
-  is the tip of `main`; re-publishing an existing tag needs a run started from
-  that tag, because the gate matches the evidence to the commit it drove and
-  rejects a run made at a tip that has since moved.
+- `workflow_dispatch` — run it by hand, with the rate, duration and release
+  candidate as inputs. The gate matches the evidence to the commit being
+  released, so a first publication wants a run from the tip of `main`. To
+  re-publish an existing tag, **start the run from `main` and name the tag in
+  `release_tag`**: the run attests that tag's commit instead of the branch
+  tip. Starting it from the tag ref itself does not work — the AWS role's
+  trust policy lists `main` and the deploy branch only, so a tag-ref run
+  cannot authenticate and never reaches the cluster.
 - `workflow_call` — for another workflow in this repository.
 - `repository_dispatch`, type `monorepo-release` — the intended automatic
   path: the monorepo's release workflow fires it when a release is cut, so the
