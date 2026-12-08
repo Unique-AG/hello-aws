@@ -208,17 +208,27 @@ jobs:
           work=$(mktemp -d)
           evidence="${work}/load/validation.json"
           run_id=""
+          # head_repository_id excludes a fork pull request, whose run can
+          # upload an artifact of any name to this repository.
           candidates=$(gh api \
             "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=load-validation&per_page=100" \
-            --jq '[.artifacts[] | select(.expired == false and .workflow_run.id != null)]
+            --jq '[.artifacts[] | select(.expired == false and .workflow_run.id != null
+                     and .workflow_run.repository_id == .workflow_run.head_repository_id)]
                   | sort_by(.created_at) | reverse | .[0:25] | .[].workflow_run.id') || candidates=""
           for candidate in $candidates; do
+            # The run must be load-test.yaml or have called it, so no other
+            # workflow can publish evidence under the same artifact name.
+            # shellcheck disable=SC2016  # $ENV is jq's, and must not expand here
+            trusted=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${candidate}" --jq '
+              if .conclusion == "success"
+                 and ((.path == ".github/workflows/load-test.yaml")
+                      or ((.referenced_workflows // [])
+                          | any(.path | startswith($ENV.GITHUB_REPOSITORY + "/.github/workflows/load-test.yaml"))))
+              then "yes" else "no" end') || trusted="no"
+            [[ "$trusted" == "yes" ]] || continue
             rm -rf "${work}/load"
             gh run download "$candidate" -n load-validation -D "${work}/load" 2>/dev/null || continue
             jq -e --arg target "$TARGET" '.target == $target' "$evidence" >/dev/null 2>&1 || continue
-            conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${candidate}" \
-              --jq '.conclusion') || conclusion=""
-            [[ "$conclusion" == "success" ]] || continue
             run_id="$candidate"
             break
           done
