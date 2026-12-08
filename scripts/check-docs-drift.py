@@ -109,6 +109,44 @@ for category in ("System", "Chat", "Conduct"):
         f"*.yaml files in 06-applications/sbx/apps/{category.lower()}",
     )
 
+# --- Pinned tool versions in the root README --------------------------------
+# The README table is the only place a contributor is told which versions to
+# install, and .github/workflows is the only place they are declared.
+TOOL_PINS = (
+    ("terraform", ".github/workflows/tf.validate.yaml", r"terraform_version: '([^']+)'"),
+    ("tflint", ".github/workflows/tf.validate.yaml", r"tflint_version: (v[\d.]+)"),
+    ("trivy", ".github/workflows/tf.validate.yaml", r"(?s)trivy-action@.{0,400}?\n\s+version: (v[\d.]+)"),
+    # Declared in the workflow today; moves to the pinned requirements input
+    # when checkov is installed from a lock file.
+    ("checkov", ("scripts/checkov-requirements.in", ".github/workflows/tf.validate.yaml"), r"checkov==([\d.]+)"),
+    ("helm", ".github/workflows/charts.validate.yaml", r"(?s)setup-helm@.{0,400}?\n\s+version: (v[\d.]+)"),
+    ("kubeconform", ".github/workflows/charts.validate.yaml", r"KUBECONFORM_VERSION: (v[\d.]+)"),
+    ("gitleaks", ".github/workflows/secret.scan.yaml", r"GITLEAKS_VERSION: '([^']+)'"),
+    ("shellcheck", ".github/workflows/shell.validate.yaml", r"SHELLCHECK_VERSION: (v[\d.]+)"),
+)
+for tool, sources, pattern in TOOL_PINS:
+    if isinstance(sources, str):
+        sources = (sources,)
+    workflow = next((c for c in sources if (ROOT / c).exists()), sources[-1])
+    if not (ROOT / workflow).exists():
+        failures.append(f"{tool} pin: none of {sources} exists")
+        continue
+    real = re.findall(pattern, read(workflow))
+    if len(real) != 1:
+        failures.append(
+            f"{tool} pin: expected exactly one match for /{pattern}/ in {workflow}, found {len(real)}"
+        )
+        continue
+    documented = re.findall(rf"^\| {re.escape(tool)} \| ([^|]+?) \|", read("README.md"), re.M)
+    if len(documented) != 1:
+        failures.append(
+            f"{tool} pin: expected exactly one row for it in the README version table, found {len(documented)}"
+        )
+        continue
+    checks += 1
+    if documented[0] != real[0]:
+        failures.append(f"{tool} pin: README says {documented[0]}, {workflow} pins {real[0]}")
+
 if failures:
     print("Documentation drift:\n")
     for f in failures:

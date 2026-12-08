@@ -32,7 +32,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 # Keep in step with .github/workflows/tf.validate.yaml
 TRIVY_PINNED_VERSION="0.74.0"
-CHECKOV_PINNED_VERSION="3.2.526"
+CHECKOV_PINNED_VERSION="3.3.29"
 
 # Colors for output
 RED='\033[0;31m'
@@ -187,7 +187,6 @@ if ! command -v terraform &>/dev/null; then
   echo -e "${YELLOW}   Every layer declares its own floor in versions.tf; 1.11.0 initialises all of them.${NC}"
   echo -e "${YELLOW}   macOS: brew install terraform${NC}"
   echo -e "${YELLOW}   Linux: See https://www.terraform.io/downloads${NC}"
-  echo -e "${YELLOW}   To run the checks at the versions CI pins instead: .scripts/local-ci.sh${NC}"
   exit 1
 fi
 
@@ -527,6 +526,5 @@ if [[ "$CHECKOV_AVAILABLE" == "false" ]]; then
 fi
 # Both tools report different findings between versions, so an unpinned
 # install can pass here and fail the same layer in CI.
-echo -e "   ${YELLOW}Or run every check at the versions CI pins:${NC} .scripts/local-ci.sh"
 echo ""
 

@@ -143,7 +143,7 @@ Before deploying any layer, ensure you have:
 3. **Terraform**: Version >= 1.11.0. Each layer declares its own floor in
    `versions.tf` — `>= 1.10.0` for most, `>= 1.11.0` for `04-data-and-ai` — so
    1.11.0 is the lowest version that initialises every layer. CI validates
-   with 1.14.0; see [Reproducing the CI checks](#reproducing-the-ci-checks).
+   with 1.14.0; see [Tool versions the checks use](#tool-versions-the-checks-use).
 4. **Git**: For cloning the repository
 5. **Session Manager Plugin**: For accessing EC2 instances via SSM (optional, for infrastructure layer)
 6. **Unique AI ACR Credentials**: Access to the Unique container registry (Azure ACR) for pulling application images. Contact [Unique AI](https://unique.ch) to obtain your registry credentials.
@@ -453,33 +453,38 @@ This repository includes a [gitleaks](https://github.com/gitleaks/gitleaks) conf
 ./scripts/scan-secrets.sh --commit --commit-hash abc123
 ```
 
-**Installation**: `brew install gitleaks`. CI pins 8.30.0, and the scan is
-version-sensitive — see [Reproducing the CI checks](#reproducing-the-ci-checks)
-for running it at the pinned version.
+**Installation**: `brew install gitleaks`. CI pins 8.30.0 and the scan is
+version-sensitive; see [Tool versions the checks use](#tool-versions-the-checks-use).
 
-### Reproducing the CI checks
+### Tool versions the checks use
 
-`.scripts/local-ci.sh` runs the pull-request checks with the exact tool
-versions the workflows pin. It reads those versions out of
-`.github/workflows`, so it follows CI whenever a pin moves and there is no
-second list to keep in step:
+Every version is declared in `.github/workflows`, which is the only copy —
+there is no separate manifest to keep in step. Install these to get the same
+results CI gets:
 
-```bash
-.scripts/local-ci.sh              # every layer
-.scripts/local-ci.sh 03-infrastructure
-```
+| tool | pinned version | declared in |
+| --- | --- | --- |
+| terraform | 1.14.0 | `tf.validate.yaml` (`terraform_version`) |
+| tflint | v0.62.1 | `tf.validate.yaml` (`tflint_version`) |
+| trivy | v0.74.0 | `tf.validate.yaml` |
+| checkov | 3.3.29 | `tf.validate.yaml` |
+| helm | v4.3.2 | `charts.validate.yaml` |
+| kubeconform | v0.8.0 | `charts.validate.yaml` (`KUBECONFORM_VERSION`) |
+| gitleaks | 8.30.0 | `secret.scan.yaml` (`GITLEAKS_VERSION`) |
+| shellcheck | v0.11.0 | `shell.validate.yaml` (`SHELLCHECK_VERSION`) |
 
-It downloads terraform, tflint and kubeconform at the pinned versions into
-your cache directory (`~/.cache/hello-aws-ci` by default), verifies their
-SHA-256 checksums and puts them ahead of `PATH`, so whichever versions you
-have installed system-wide do not matter. trivy, checkov, helm and gitleaks
-are not downloaded: the script compares what you have against the pin, and if
-any of them is missing or at the wrong version it stops before running
-anything and prints the command that installs the right one.
+trivy and checkov report different findings between versions, so an unpinned
+install of either can pass locally and fail the same layer in CI. The helm pin
+matters for a different reason: it has to be the version that produced the
+golden chart renders, or the comparison fails on formatting alone.
 
-`scripts/validate.sh` is the lighter alternative: it checks a single layer
-with whatever tools are on `PATH` and skips the ones that are missing. It does
-not pin anything, so a clean run there is weaker evidence than `local-ci.sh`.
+`scripts/validate.sh` checks one layer with whatever is on `PATH` and skips
+the tools that are missing, so a clean run there is weaker evidence than CI.
+Where it cannot find trivy or checkov it names the pinned version in its
+install tip.
+
+`scripts/check-docs-drift.py` compares every row of the table above against
+the workflow that declares it, so the table cannot quietly go stale.
 
 ### Git Hooks
 
