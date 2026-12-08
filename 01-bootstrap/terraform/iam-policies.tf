@@ -137,9 +137,9 @@ resource "aws_iam_role_policy_attachment" "deploy_write" {
 #
 # One list serves both roles, so the plan role also holds data-plane reads.
 # secretsmanager:GetSecretValue it genuinely needs: refreshing 04's
-# aws_secretsmanager_secret_version resources calls it. The ecr layer reads
-# (the mirror job's pull half) and s3:GetObject (retained from the previous
-# policy, never observed) are wider than a plan alone requires.
+# aws_secretsmanager_secret_version resources calls it. The ecr layer reads are
+# the mirror job's pull half. s3:GetObject is the loosest: never observed, and
+# both roles already hold it scoped to the state buckets in the policy above.
 resource "aws_iam_role_policy_attachment" "plan_read" {
   count      = var.use_oidc && var.github_repository != "" ? length(local.pipeline_read_chunks) : 0
   role       = aws_iam_role.github_actions_plan[0].name
