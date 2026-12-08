@@ -32,7 +32,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 # Keep in step with .github/workflows/tf.validate.yaml
 TRIVY_PINNED_VERSION="0.74.0"
-CHECKOV_PINNED_VERSION="3.2.526"
+CHECKOV_PINNED_VERSION="3.3.29"
 
 # Colors for output
 RED='\033[0;31m'
