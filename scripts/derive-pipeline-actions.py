@@ -1,23 +1,8 @@
 #!/usr/bin/env python3
 """Derive the pipeline roles' action sets and render them as Terraform locals.
 
-The set is the union of three sources, each of which alone is insufficient:
-
-  1. What the role actually called, from CloudTrail
-     (scripts/pipeline-observed-actions.json). Covers the build path well;
-     it saw almost no teardown, because no full destroy ran in the window.
-  2. The teardown counterpart of every create-ish action, matched on the
-     resource noun so irregular names are reached (DeleteVpcEndpoints is
-     plural, DeleteAlarms is plural, KMS has ScheduleKeyDeletion and no
-     DeleteKey at all).
-  3. Every action the previous wildcard policy named explicitly. Those were
-     deliberate, so narrowing may collapse wildcards but never drop them.
-
-Plus iam:PassRole, which is an authorization check rather than an API call
-and so never appears in CloudTrail at all.
-
-Every name is validated against the AWS service reference, which also
-supplies the authoritative read/write split via IsWrite.
+Why the set is the union of three sources: docs/security-baseline.md,
+"Pipeline role action set".
 
   python3 scripts/derive-pipeline-actions.py           # rewrite the .tf
   python3 scripts/derive-pipeline-actions.py --check   # fail if stale
@@ -91,9 +76,8 @@ FLAGGED = {
 }
 # Never logged: an authorization check, not an API call.
 IMPLICIT = {"iam": ["PassRole"]}
-# AWS marks these IsWrite because they are cryptographic operations, but a
-# terraform refresh calls them to read an encrypted resource. Reading a secret
-# is a read; writing one needs GenerateDataKey, which stays a write.
+# AWS marks these IsWrite, but a terraform refresh calls them to read an
+# encrypted resource. GenerateDataKey stays a write.
 READ_OVERRIDE = {"kms": {"Decrypt"}}
 
 MAKE = ("Create", "Put", "Add", "Associate", "Attach", "Register", "Allocate", "Authorize",
@@ -125,12 +109,7 @@ def noun(name):
 
 
 def retained_actions():
-    """Actions the pre-narrowing policy named outright, frozen at that commit.
-
-    Read from a file rather than parsed out of the policy: this script
-    rewrites that policy's input, so parsing it would make the generator
-    depend on its own output.
-    """
+    """Actions the pre-narrowing policy named outright, frozen at that commit."""
     return {(svc, a) for svc, acts in json.loads(RETAINED.read_text()).items()
             for a in acts}
 

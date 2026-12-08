@@ -8,7 +8,7 @@ The bootstrap layer creates the S3 bucket, KMS key, CloudWatch log group, and op
 - **S3 access logs bucket**: Versioning, KMS encryption, public access blocked, lifecycle policy (90-day expiration, 30-day noncurrent version expiration)
 - **KMS key**: Customer-managed, automatic rotation, policy grants for S3, CloudWatch Logs, and GitHub Actions (if OIDC configured)
 - **CloudWatch log group**: KMS encrypted, minimum 365-day retention for non-sandbox environments
-- **GitHub Actions OIDC provider + IAM role** (optional): Federated authentication scoped to a specific GitHub repository
+- **GitHub Actions OIDC provider + two IAM roles** (optional): federated authentication scoped to a specific GitHub repository — one role that applies, and a read-only role that plans and is never granted the write actions
 
 ## Bootstrap Script
 
@@ -79,7 +79,8 @@ On subsequent runs, the script detects that state already exists in S3 (by attem
 | `kms_key_id` | ID of the KMS key for state encryption | `enable_server_side_encryption` |
 | `kms_key_arn` | ARN of the KMS key | `enable_server_side_encryption` |
 | `kms_key_alias` | Alias of the KMS key | `enable_server_side_encryption` |
-| `github_actions_role_arn` | ARN of GitHub Actions OIDC role | `use_oidc` + `github_repository` |
+| `github_actions_role_arn` | ARN of the GitHub Actions OIDC role that applies | `use_oidc` + `github_repository` |
+| `github_actions_plan_role_arn` | ARN of the read-only GitHub Actions OIDC role that plans | `use_oidc` + `github_repository` |
 | `cloudwatch_log_group_name` | Name of CloudWatch log group | |
 | `aws_account_id` | Current AWS account ID | |
 | `aws_region` | Current AWS region | |
