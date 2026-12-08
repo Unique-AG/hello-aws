@@ -119,6 +119,9 @@ jobs:
 
       - name: Check every image resolves from the configured registry
         run: |
+          # +e deliberately: a run block starts with errexit on, which would end
+          # the step before the status is read and the diagnostics printed.
+          set +e
           set -uo pipefail
           python3 scripts/check-image-registry.py --selftest > registry.selftest 2>&1
           selftest=$?
@@ -147,6 +150,7 @@ jobs:
             inventory.json
             inventory.err
             registry.txt
+            registry.selftest
           retention-days: 30
           if-no-files-found: warn
 
