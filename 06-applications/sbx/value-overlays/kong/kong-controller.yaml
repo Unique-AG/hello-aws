@@ -1,4 +1,5 @@
-# Using public images for sbx - private ECR not accessible
+# Both images resolve through the account's ECR: the gateway through the
+# public.ecr.aws pull-through rule, the controller from mirror-artifacts.yaml.
 controller:
   # CA 9.4 ranks platform above product; the ingress path is platform.
   priorityClassName: unique-platform
@@ -17,10 +18,12 @@ controller:
   podDisruptionBudget:
     enabled: true
     maxUnavailable: 1
-  image:
-    repository: kong/kubernetes-ingress-controller
-    tag: 3.4.4
   ingressController:
+    # The chart takes the controller's image here; controller.image is the
+    # gateway container, which this release does not run.
+    image:
+      repository: <ECR_REGISTRY_THIRDPARTY_BARE>/mirror/kong/kubernetes-ingress-controller
+      tag: 3.4.4
     envFrom:
       - configMapRef:
           name: kong-controller-environment
@@ -66,7 +69,8 @@ gateway:
     enabled: true
     maxUnavailable: 1
   image:
-    repository: kong
+    # A Docker Official Image, so the public.ecr.aws pull-through rule serves it.
+    repository: <ECR_REGISTRY_THIRDPARTY_BARE>/public.ecr.aws/docker/library/kong
     tag: 3.9.5
   # nodeSelector removed for sbx - nodes don't have these labels
   # nodeSelector:
