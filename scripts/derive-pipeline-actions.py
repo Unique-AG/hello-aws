@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Derive the pipeline roles' action sets and render them as Terraform locals.
+
+The set is the union of three sources, each of which alone is insufficient:
+
+  1. What the role actually called, from CloudTrail
+     (scripts/pipeline-observed-actions.json). Covers the build path well;
+     it saw almost no teardown, because no full destroy ran in the window.
+  2. The teardown counterpart of every create-ish action, matched on the
+     resource noun so irregular names are reached (DeleteVpcEndpoints is
+     plural, DeleteAlarms is plural, KMS has ScheduleKeyDeletion and no
+     DeleteKey at all).
+  3. Every action the previous wildcard policy named explicitly. Those were
+     deliberate, so narrowing may collapse wildcards but never drop them.
+
+Plus iam:PassRole, which is an authorization check rather than an API call
+and so never appears in CloudTrail at all.
+
+Every name is validated against the AWS service reference, which also
+supplies the authoritative read/write split via IsWrite.
+
+  python3 scripts/derive-pipeline-actions.py           # rewrite the .tf
+  python3 scripts/derive-pipeline-actions.py --check   # fail if stale
+"""
+import json, re, sys, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OBSERVED = ROOT / "scripts/pipeline-observed-actions.json"
+POLICY = ROOT / "01-bootstrap/terraform/iam-policies.tf"
+OUT = ROOT / "01-bootstrap/terraform/iam-pipeline-actions.tf"
+INDEX = "https://servicereference.us-east-1.amazonaws.com/"
+
+# CloudTrail API name -> IAM action name, where they differ.
+RENAME = {
+    "s3": {"GetBucketCors": "GetBucketCORS", "GetBucketEncryption": "GetEncryptionConfiguration",
+           "PutBucketEncryption": "PutEncryptionConfiguration",
+           "DeleteBucketEncryption": "PutEncryptionConfiguration",
+           "GetBucketLifecycle": "GetLifecycleConfiguration",
+           "PutBucketLifecycle": "PutLifecycleConfiguration",
+           "DeleteBucketLifecycle": "PutLifecycleConfiguration",
+           "GetBucketReplication": "GetReplicationConfiguration",
+           "DeleteBucketPublicAccessBlock": "PutBucketPublicAccessBlock"},
+    # budgets has no CreateBudget/DeleteBudget/DescribeBudget IAM action.
+    "budgets": {"CreateBudget": "ModifyBudget", "DeleteBudget": "ModifyBudget",
+                "DescribeBudget": "ViewBudget", "DescribeNotificationsForBudget": "ViewBudget"},
+}
+# Teardown and lifecycle actions the noun matcher cannot reach.
+EXTRA = {
+    "kms": ["ScheduleKeyDeletion", "CancelKeyDeletion", "DisableKey", "RevokeGrant", "RetireGrant"],
+    "ec2": ["DeleteNetworkInterface", "DeleteSnapshot", "DeleteLaunchTemplateVersions", "DeleteVolume"],
+    "eks": ["DeleteNodegroup", "DeletePodIdentityAssociation"],
+    "elasticloadbalancing": ["RemoveTags", "AddTags"],
+    "s3": ["DeleteBucket", "DeleteObject", "DeleteObjectVersion", "AbortMultipartUpload",
+           "ListBucketVersions", "PutBucketLogging"],
+    "iam": ["DeleteRolePolicy", "RemoveRoleFromInstanceProfile", "TagRole", "UntagRole", "ListRoleTags"],
+    "secretsmanager": ["RestoreSecret", "TagResource", "UntagResource"],
+    "ecr": ["BatchDeleteImage", "DeleteLifecyclePolicy", "PutLifecyclePolicy", "GetLifecyclePolicy"],
+    "logs": ["DeleteLogStream"],
+    "sqs": ["TagQueue", "UntagQueue", "ListQueueTags", "GetQueueUrl", "GetQueueAttributes", "ListQueues"],
+    "sns": ["TagResource", "UntagResource", "ListTopics", "Unsubscribe"],
+    "events": ["RemoveTargets", "DeleteRule", "ListRules"],
+    "cloudwatch": ["DeleteAlarms"],
+    "acm": ["DeleteCertificate", "AddTagsToCertificate", "RemoveTagsFromCertificate"],
+    "elasticache": ["DeleteCacheCluster"],
+    "rds": ["DeleteDBClusterParameterGroup", "CreateDBClusterParameterGroup",
+            "ModifyDBCluster", "ModifyDBInstance"],
+}
+# Declared in HCL behind a feature flag, so six weeks of CloudTrail never saw them.
+FLAGGED = {
+    "chatbot": ["CreateSlackChannelConfiguration", "DeleteSlackChannelConfiguration",
+                "UpdateSlackChannelConfiguration", "DescribeSlackChannelConfigurations",
+                "TagResource", "UntagResource", "ListTagsForResource"],
+    "grafana": ["CreateWorkspace", "DeleteWorkspace", "UpdateWorkspace", "DescribeWorkspace",
+                "DescribeWorkspaceAuthentication", "DescribeWorkspaceConfiguration",
+                "UpdateWorkspaceAuthentication", "UpdateWorkspaceConfiguration", "ListWorkspaces",
+                "TagResource", "UntagResource", "ListTagsForResource", "AssociateLicense",
+                "DisassociateLicense", "ListPermissions", "UpdatePermissions"],
+    "ec2": ["CreateTransitGatewayVpcAttachment", "DeleteTransitGatewayVpcAttachment",
+            "ModifyTransitGatewayVpcAttachment", "DescribeTransitGatewayVpcAttachments",
+            "DescribeTransitGatewayAttachments", "DescribeTransitGateways"],
+}
+# Never logged: an authorization check, not an API call.
+IMPLICIT = {"iam": ["PassRole"]}
+
+MAKE = ("Create", "Put", "Add", "Associate", "Attach", "Register", "Allocate", "Authorize",
+        "Enable", "Tag", "Run", "Import", "Request", "Initiate", "Set", "Modify", "Update")
+BREAK = ("Delete", "Remove", "Disassociate", "Detach", "Deregister", "Release", "Revoke",
+         "Disable", "Untag", "Terminate")
+
+
+def fetch_reference(services):
+    try:
+        with urllib.request.urlopen(INDEX, timeout=30) as r:
+            index = {s["service"]: s["url"] for s in json.load(r)}
+    except Exception as e:
+        sys.exit(f"cannot reach the AWS service reference: {e}")
+    ref = {}
+    for svc in services:
+        if svc not in index:
+            sys.exit(f"service {svc!r} is not in the AWS service reference")
+        with urllib.request.urlopen(index[svc], timeout=30) as r:
+            ref[svc] = {a["Name"]: a["Annotations"]["Properties"] for a in json.load(r)["Actions"]}
+    return ref
+
+
+def noun(name):
+    for verb in sorted(MAKE + BREAK, key=len, reverse=True):
+        if name.startswith(verb):
+            return re.sub(r"s$", "", name[len(verb):].lower())
+    return None
+
+
+def explicit_actions_in_policy():
+    """Actions the current policy names outright. Wildcards are ignored."""
+    text = POLICY.read_text()
+    doc = text[text.index('data "aws_iam_policy_document" "github_actions_deploy"'):]
+    allow = doc[:doc.index('sid    = "DenyDangerousActions"')]
+    return {(m.group(1), m.group(2)) for m in re.finditer(r'"([a-z0-9-]+):([A-Za-z0-9]+)"', allow)}
+
+
+def derive():
+    observed = json.loads(OBSERVED.read_text())
+    services = sorted(set(observed) | set(FLAGGED) | set(IMPLICIT) |
+                      {s for s, _ in explicit_actions_in_policy()} | set(EXTRA))
+    services = [s for s in services if s not in ("organizations", "account")]
+    ref = fetch_reference(services)
+
+    final = {s: set() for s in services}
+    for svc, actions in observed.items():
+        for a in actions:
+            a = RENAME.get(svc, {}).get(a, a)
+            if a in ref[svc]:
+                final[svc].add(a)
+    for svc in services:  # teardown counterparts, matched on the resource noun
+        made = {noun(a) for a in final[svc] if a.startswith(MAKE) and noun(a)}
+        final[svc] |= {c for c in ref[svc] if c.startswith(BREAK) and noun(c) in made}
+    for src in (EXTRA, FLAGGED, IMPLICIT):
+        for svc, actions in src.items():
+            for a in actions:
+                if a not in ref.get(svc, {}):
+                    sys.exit(f"{svc}:{a} is not a valid action")
+                final[svc].add(a)
+    for svc, a in explicit_actions_in_policy():  # never drop a deliberate grant
+        if svc in ref and a in ref[svc]:
+            final[svc].add(a)
+    return {s: {"read": sorted(a for a in v if not ref[s][a]["IsWrite"]),
+                "write": sorted(a for a in v if ref[s][a]["IsWrite"])}
+            for s, v in final.items() if v}
+
+
+def render(final):
+    def block(kind):
+        out = []
+        for svc in sorted(final):
+            actions = final[svc][kind]
+            if not actions:
+                continue
+            out.append(f"    # {svc}")
+            line = "   "
+            for a in actions:
+                item = f' "{svc}:{a}",'
+                if len(line) + len(item) > 96:
+                    out.append(line)
+                    line = "   "
+                line += item
+            if line.strip():
+                out.append(line)
+        return "\n".join(out)
+
+    return f"""# Action sets for the GitHub Actions pipeline roles.
+#
+# Generated by scripts/derive-pipeline-actions.py - do not hand-edit.
+# Run that script to regenerate; it explains where each action comes from.
+
+locals {{
+  # Read-only: IsWrite = false in the AWS service reference.
+  pipeline_read_actions = [
+{block("read")}
+  ]
+
+  # Mutating. The plan role is not granted these.
+  pipeline_write_actions = [
+{block("write")}
+  ]
+}}
+"""
+
+
+if __name__ == "__main__":
+    rendered = render(derive())
+    if "--check" in sys.argv:
+        current = OUT.read_text() if OUT.exists() else ""
+        if current != rendered:
+            sys.exit(f"{OUT.relative_to(ROOT)} is stale - rerun "
+                     "scripts/derive-pipeline-actions.py")
+        print(f"{OUT.relative_to(ROOT)} is up to date")
+    else:
+        OUT.write_text(rendered)
+        print(f"wrote {OUT.relative_to(ROOT)}")

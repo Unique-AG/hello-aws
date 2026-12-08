@@ -28,6 +28,11 @@ output "github_actions_role_arn" {
   value       = var.use_oidc && var.github_repository != "" ? aws_iam_role.github_actions[0].arn : null
 }
 
+output "github_actions_plan_role_arn" {
+  description = "ARN of the read-only IAM role for GitHub Actions OIDC"
+  value       = var.use_oidc && var.github_repository != "" ? aws_iam_role.github_actions_plan[0].arn : null
+}
+
 output "cloudwatch_log_group_name" {
   description = "Name of the CloudWatch log group"
   value       = aws_cloudwatch_log_group.terraform.name

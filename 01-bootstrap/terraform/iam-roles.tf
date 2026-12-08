@@ -50,6 +50,26 @@ resource "aws_iam_role" "github_actions" {
   )
 }
 
+resource "aws_iam_role" "github_actions_plan" {
+  count = var.use_oidc && var.github_repository != "" ? 1 : 0
+
+  name = local.github_actions_plan_role_name
+
+  permissions_boundary = local.permissions_boundary
+
+  # The same subject allowlist as the apply role, deliberately. A plan role
+  # for pull_request would run a workflow file the PR author controls.
+  assume_role_policy = data.aws_iam_policy_document.github_actions_assume_role[0].json
+
+  tags = merge(
+    local.tags,
+    {
+      Name        = local.github_actions_plan_role_name
+      Description = "IAM role for GitHub Actions OIDC, read-only"
+    }
+  )
+}
+
 data "tls_certificate" "github_actions" {
   count = var.use_oidc && var.github_repository != "" ? 1 : 0
 
