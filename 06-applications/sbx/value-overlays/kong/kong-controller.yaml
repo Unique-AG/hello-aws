@@ -23,7 +23,7 @@ controller:
     # gateway container, which this release does not run.
     image:
       repository: <ECR_REGISTRY_THIRDPARTY_BARE>/mirror/kong/kubernetes-ingress-controller
-      tag: 3.4.4
+      tag: 3.4.4@sha256:cf74e0e1e54a5a96d7b48e1c02120369953d66126ff5763398372bce925b5d8e
     envFrom:
       - configMapRef:
           name: kong-controller-environment
@@ -71,7 +71,7 @@ gateway:
   image:
     # A Docker Official Image, so the public.ecr.aws pull-through rule serves it.
     repository: <ECR_REGISTRY_THIRDPARTY_BARE>/public.ecr.aws/docker/library/kong
-    tag: 3.9.5
+    tag: 3.9.5@sha256:68befe568d7fa6b97106cce18c619659529a065c6ae9d7717b77e906bf216e9e
   # nodeSelector removed for sbx - nodes don't have these labels
   # nodeSelector:
   #   scalability: steady
