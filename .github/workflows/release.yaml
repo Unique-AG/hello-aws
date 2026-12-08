@@ -183,7 +183,13 @@ jobs:
               exit 1
             fi
             host="${CISO_EXCEPTION#https://}"; host="${host%%/*}"
-            if [[ -n "${CISO_EXCEPTION_HOST:-}" && "$host" != "$CISO_EXCEPTION_HOST" ]]; then
+            # Required, not optional: unset, every https link clears the shape
+            # check and the gate waves the release through.
+            if [[ -z "${CISO_EXCEPTION_HOST:-}" ]]; then
+              echo "::error::Set the CISO_EXCEPTION_HOST repository variable before publishing on an exception."
+              exit 1
+            fi
+            if [[ "$host" != "$CISO_EXCEPTION_HOST" ]]; then
               echo "::error::The CISO exception must be recorded on ${CISO_EXCEPTION_HOST}, not ${host}."
               exit 1
             fi
