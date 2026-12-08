@@ -115,14 +115,21 @@ registry. The nightly scan renders the blueprint, and
 run when a rendered image comes from anywhere else and is not recorded in
 [`scripts/image-registry-exceptions.json`](../scripts/image-registry-exceptions.json).
 
-That file is a list of gaps, not approvals: every entry is an image a buyer
-would have to pull from somewhere other than the registry they subscribed to.
-They are all third-party charts that set their own image and are not routed
-through the mirror — Elastic, Dex, KEDA, Reloader, Zitadel, External Secrets,
-the AWS Load Balancer Controller, Kong, Qdrant, memcached, and the Kata and
-peer-pods stack. Each entry names the component that pulls it. Removing one
-means the image is pulled through the configured registry instead; adding one
-is a regression and needs a reason.
+That file is a list of gaps, not approvals. An entry means the reference came
+out of a render pointing somewhere other than the configured registry: a
+third-party chart that sets its own image and is not routed through the mirror
+— Elastic, Dex, KEDA, Reloader, Zitadel, External Secrets, the AWS Load
+Balancer Controller, memcached, and the Kata and peer-pods stack. Each entry
+names the component that pulls it. Removing one means the image is pulled
+through the configured registry instead; adding one is a regression and needs
+a reason.
+
+Some entries appear in a render of `main` but not of a deploy branch. That is
+not noise and not a fix: `main` holds the registry as a placeholder, and the
+deploy branch holds it substituted and the images digest-pinned, so the two
+branches do not describe the same references. Where an overlay on `main` names
+a raw repository with no placeholder at all, the deploy branch is the only
+place that image is routed, and an advance would carry the raw value over it.
 
 The count is deliberately not repeated here — the nightly run reports it, and a
 number in prose would be a snapshot that quietly goes stale. Read the file.
