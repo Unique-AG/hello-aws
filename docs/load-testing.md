@@ -136,7 +136,7 @@ trigger is a one-line addition to the monorepo afterwards.
 | Credential for the cross-repository dispatch | the monorepo | A **GitHub App** scoped to `contents: write` on this repository, not a PAT — same reasoning as AWS-IAM-13. A PAT carries a person's whole access and outlives their need for it |
 | `LOAD_ASSISTANT_ID` | repository variable | Optional. Unset drives the tenant's default chat space, which is what the browser watchdog exercises |
 | `LOAD_TARGETS_SOURCE` | repository variable | Optional. The versioned document the targets come from |
-| `CISO_EXCEPTION_HOST` | repository variable | Optional. Restricts exception links to one host; see below |
+| `CISO_EXCEPTION_HOST` | repository variable | Required before any exception can be published. Restricts exception links to one host; see below |
 
 ## The evidence
 
@@ -174,10 +174,22 @@ public, so no answer text and no request body ever reaches the file.
 - `measured.answered > 0`.
 
 It finds that evidence by reading the recent `load-validation` artifacts and
-keeping the newest whose `target` is the commit being released. Searching the
-artifacts rather than the runs is what lets all three triggers count: a
-`workflow_call` run belongs to its caller, and a `repository_dispatch` run
-records the branch tip as its own commit.
+keeping the newest whose `target` is the commit being released, that came from
+a run of `load-test.yaml` — or of a workflow that called it — in this
+repository rather than in a fork.
+
+Searching the artifacts rather than the runs is what makes a `workflow_call`
+run count at all: its run belongs to its caller, so no filter on workflow name
+can reach it.
+
+It does **not** rescue every `repository_dispatch` run. Such a run records the
+tip of `main` at the moment it was dispatched, so its evidence counts only
+when that tip is the commit being released. If `main` moves on between the
+dispatch and the publication, or the release targets an older commit, the gate
+will report no load test and the run has to be repeated at the right commit.
+Closing that needs the dispatch payload to carry the release SHA and the run
+to record it, which is a change on the monorepo side; until then the automatic
+path is reliable only for publishing the tip it tested.
 
 ## What a passing run does not prove
 
@@ -203,8 +215,9 @@ A release may be published on a recorded CISO exception. Pass the
 `ciso_exception` input to `release.yaml` with a link to the comment recording
 the approval. The gate checks the link's **shape**, not its content — it cannot
 read the tracker — and refuses anything that is not an `https` URL with a path.
-Setting the `CISO_EXCEPTION_HOST` repository variable restricts it further to
-one host, so a link to the wrong place is caught.
+The `CISO_EXCEPTION_HOST` repository variable names the one host the link may
+point at, and the gate refuses to publish on an exception while it is unset:
+without it the shape check alone would accept a link to anywhere.
 
 The link is echoed into the release notes, so a published release always says
 on its face whether it was load-tested or excepted. The run also logs a warning
