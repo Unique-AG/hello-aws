@@ -176,9 +176,16 @@ read an encrypted resource, while `kms:GenerateDataKey` stays a write.
 The read set is attached to both roles and the write set only to the role that
 applies, so the plan role holds reads a plan does not strictly need:
 `secretsmanager:GetSecretValue` it does need (refreshing
-`aws_secretsmanager_secret_version` calls it), the ECR layer reads serve the
-mirror job, and `s3:GetObject` is redundant — both roles already hold it scoped
-to the state buckets.
+`aws_secretsmanager_secret_version` calls it), and the ECR layer reads serve the
+mirror job. `s3:GetObject` is the weakest-justified: it was never observed, and
+its only known use, reading state, is separately granted scoped to the state
+buckets. It is **not** redundant, though — on `Resource: "*"` it permits reading
+any object in the account, which the scoped grant does not.
+
+The plan role is read-only in the sense that it is never attached the write set.
+It is not read-only against the state buckets: the state-access policy it shares
+with the apply role carries `s3:PutObject` and `s3:DeleteObject` there, because a
+plan takes and releases the state lock.
 
 ## VPC endpoint policies
 

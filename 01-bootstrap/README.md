@@ -8,7 +8,7 @@ The bootstrap layer creates the S3 bucket, KMS key, CloudWatch log group, and op
 - **S3 access logs bucket**: Versioning, KMS encryption, public access blocked, lifecycle policy (90-day expiration, 30-day noncurrent version expiration)
 - **KMS key**: Customer-managed, automatic rotation, policy grants for S3, CloudWatch Logs, and GitHub Actions (if OIDC configured)
 - **CloudWatch log group**: KMS encrypted, minimum 365-day retention for non-sandbox environments
-- **GitHub Actions OIDC provider + two IAM roles** (optional): federated authentication scoped to a specific GitHub repository — one role that applies, and a read-only role that plans and is never granted the write actions
+- **GitHub Actions OIDC provider + two IAM roles** (optional): federated authentication scoped to a specific GitHub repository — one role that applies, and one that plans. The plan role is never granted the write action set, but it does hold the state-access policy, so it can put and delete objects in the state and access-log buckets: a plan has to take and release the state lock.
 
 ## Bootstrap Script
 
