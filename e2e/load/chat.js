@@ -99,7 +99,7 @@ const MESSAGE_CREATE = `mutation MessageCreate($chatId: String, $assistantId: St
 
 const PAGINATED_MESSAGE = `query PaginatedMessage($chatId: String!, $take: Int, $orderBy: [MessageOrderByWithRelationInput!]) {
   paginatedMessage(chatId: $chatId, take: $take, orderBy: $orderBy) {
-    nodes { id text role completedAt }
+    nodes { id text role completedAt segmentKind }
   }
 }`;
 
@@ -201,7 +201,14 @@ export default function (data) {
       left,
     );
     const nodes = (page && page.paginatedMessage && page.paginatedMessage.nodes) || [];
-    const done = nodes.filter((m) => m.role === 'ASSISTANT' && m.completedAt);
+    // A Conduct space completes PROCESS and PREFACE segments before its
+    // answer; timing one of those would report a turn that has not happened.
+    const done = nodes.filter(
+      (m) =>
+        m.role === 'ASSISTANT' &&
+        m.completedAt &&
+        (!m.segmentKind || m.segmentKind === 'ANSWER'),
+    );
     if (done.length > 0) {
       // Answered, but only after the turn's budget ran out: a failed turn,
       // not a slow success. Leaving answer null records it as one.
