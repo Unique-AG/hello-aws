@@ -79,13 +79,13 @@ locals {
     "iam:GetInstanceProfile", "iam:GetOpenIDConnectProvider", "iam:GetPolicy",
     "iam:GetPolicyVersion", "iam:GetRole", "iam:GetRolePolicy", "iam:GetUser",
     "iam:GetUserPolicy", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole",
-    "iam:ListPolicyVersions", "iam:ListRolePolicies", "iam:ListRoleTags",
+    "iam:ListPolicyTags", "iam:ListPolicyVersions", "iam:ListRolePolicies", "iam:ListRoleTags",
     "iam:ListUserPolicies", "iam:ListUsers",
     # inspector2
     "inspector2:BatchGetAccountStatus", "inspector2:ListAccountPermissions",
     # kms
-    "kms:DescribeKey", "kms:GetKeyPolicy", "kms:GetKeyRotationStatus", "kms:ListAliases",
-    "kms:ListResourceTags",
+    "kms:Decrypt", "kms:DescribeKey", "kms:GetKeyPolicy", "kms:GetKeyRotationStatus",
+    "kms:ListAliases", "kms:ListResourceTags",
     # logs
     "logs:DescribeLogGroups", "logs:DescribeResourcePolicies", "logs:ListTagsForResource",
     # ram
@@ -116,6 +116,8 @@ locals {
     "sns:GetTopicAttributes", "sns:ListTagsForResource", "sns:ListTopics",
     # sqs
     "sqs:GetQueueAttributes", "sqs:GetQueueUrl", "sqs:ListQueueTags", "sqs:ListQueues",
+    # ssm
+    "ssm:GetParameter", "ssm:GetParameters",
     # sts
     "sts:GetCallerIdentity",
   ]
@@ -187,8 +189,9 @@ locals {
     "eks:CreatePodIdentityAssociation", "eks:DeleteAccessEntry", "eks:DeleteAddon",
     "eks:DeleteCluster", "eks:DeleteFargateProfile", "eks:DeleteNodegroup",
     "eks:DeletePodIdentityAssociation", "eks:DeregisterCluster", "eks:DisassociateAccessPolicy",
-    "eks:UpdateAccessEntry", "eks:UpdateAddon", "eks:UpdateNodegroupConfig",
-    "eks:UpdateNodegroupVersion", "eks:UpdatePodIdentityAssociation",
+    "eks:UpdateAccessEntry", "eks:UpdateAddon", "eks:UpdateClusterConfig",
+    "eks:UpdateClusterVersion", "eks:UpdateNodegroupConfig", "eks:UpdateNodegroupVersion",
+    "eks:UpdatePodIdentityAssociation",
     # elasticache
     "elasticache:AddTagsToResource", "elasticache:CreateCacheParameterGroup",
     "elasticache:CreateCacheSubnetGroup", "elasticache:CreateReplicationGroup",
@@ -218,23 +221,23 @@ locals {
     "grafana:UpdateWorkspaceAuthentication", "grafana:UpdateWorkspaceConfiguration",
     # iam
     "iam:AddRoleToInstanceProfile", "iam:AttachRolePolicy", "iam:CreateInstanceProfile",
-    "iam:CreateOpenIDConnectProvider", "iam:CreatePolicy", "iam:CreateRole",
-    "iam:CreateServiceLinkedRole", "iam:CreateUser", "iam:DeleteInstanceProfile",
-    "iam:DeleteOpenIDConnectProvider", "iam:DeletePolicy", "iam:DeleteRole",
-    "iam:DeleteRolePolicy", "iam:DeleteServiceLinkedRole", "iam:DeleteUser",
-    "iam:DeleteUserPolicy", "iam:DetachRolePolicy", "iam:DetachUserPolicy", "iam:PassRole",
-    "iam:PutRolePolicy", "iam:PutUserPolicy", "iam:RemoveRoleFromInstanceProfile",
-    "iam:TagRole", "iam:TagUser", "iam:UntagInstanceProfile", "iam:UntagOpenIDConnectProvider",
-    "iam:UntagRole", "iam:UntagUser", "iam:UpdateAssumeRolePolicy",
+    "iam:CreateOpenIDConnectProvider", "iam:CreatePolicy", "iam:CreatePolicyVersion",
+    "iam:CreateRole", "iam:CreateServiceLinkedRole", "iam:CreateUser",
+    "iam:DeleteInstanceProfile", "iam:DeleteOpenIDConnectProvider", "iam:DeletePolicy",
+    "iam:DeletePolicyVersion", "iam:DeleteRole", "iam:DeleteRolePolicy",
+    "iam:DeleteServiceLinkedRole", "iam:DeleteUser", "iam:DeleteUserPolicy",
+    "iam:DetachRolePolicy", "iam:DetachUserPolicy", "iam:PassRole", "iam:PutRolePolicy",
+    "iam:PutUserPolicy", "iam:RemoveRoleFromInstanceProfile", "iam:TagPolicy", "iam:TagRole",
+    "iam:TagUser", "iam:UntagInstanceProfile", "iam:UntagOpenIDConnectProvider",
+    "iam:UntagPolicy", "iam:UntagRole", "iam:UntagUser", "iam:UpdateAssumeRolePolicy",
     "iam:UpdateOpenIDConnectProvider", "iam:UpdateRole", "iam:UpdateUser",
     # inspector2
     "inspector2:Disable", "inspector2:Enable",
     # kms
     "kms:CancelKeyDeletion", "kms:CreateAlias", "kms:CreateGrant", "kms:CreateKey",
-    "kms:Decrypt", "kms:DeleteAlias", "kms:DisableKey", "kms:DisableKeyRotation",
-    "kms:EnableKeyRotation", "kms:GenerateDataKey", "kms:GenerateDataKeyWithoutPlaintext",
-    "kms:PutKeyPolicy", "kms:RetireGrant", "kms:RevokeGrant", "kms:ScheduleKeyDeletion",
-    "kms:UpdateAlias",
+    "kms:DeleteAlias", "kms:DisableKey", "kms:DisableKeyRotation", "kms:EnableKeyRotation",
+    "kms:GenerateDataKey", "kms:GenerateDataKeyWithoutPlaintext", "kms:PutKeyPolicy",
+    "kms:RetireGrant", "kms:RevokeGrant", "kms:ScheduleKeyDeletion", "kms:UpdateAlias",
     # logs
     "logs:AssociateKmsKey", "logs:CreateLogGroup", "logs:DeleteLogGroup",
     "logs:DeleteLogStream", "logs:DeleteResourcePolicy", "logs:DeleteRetentionPolicy",

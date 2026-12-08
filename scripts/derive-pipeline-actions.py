@@ -49,11 +49,9 @@ RENAME = {
 EXTRA = {
     "kms": ["ScheduleKeyDeletion", "CancelKeyDeletion", "DisableKey", "RevokeGrant", "RetireGrant"],
     "ec2": ["DeleteNetworkInterface", "DeleteSnapshot", "DeleteLaunchTemplateVersions", "DeleteVolume"],
-    "eks": ["DeleteNodegroup", "DeletePodIdentityAssociation"],
     "elasticloadbalancing": ["RemoveTags", "AddTags"],
     "s3": ["DeleteBucket", "DeleteObject", "DeleteObjectVersion", "AbortMultipartUpload",
            "ListBucketVersions", "PutBucketLogging"],
-    "iam": ["DeleteRolePolicy", "RemoveRoleFromInstanceProfile", "TagRole", "UntagRole", "ListRoleTags"],
     "secretsmanager": ["RestoreSecret", "TagResource", "UntagResource"],
     "ecr": ["BatchDeleteImage", "DeleteLifecyclePolicy", "PutLifecyclePolicy", "GetLifecyclePolicy"],
     "logs": ["DeleteLogStream"],
@@ -65,6 +63,17 @@ EXTRA = {
     "elasticache": ["DeleteCacheCluster"],
     "rds": ["DeleteDBClusterParameterGroup", "CreateDBClusterParameterGroup",
             "ModifyDBCluster", "ModifyDBInstance"],
+    # These policies are customer managed, so updating one is a new version
+    # rather than a PutRolePolicy, and creating a tagged one needs TagPolicy.
+    "iam": ["DeleteRolePolicy", "RemoveRoleFromInstanceProfile", "TagRole", "UntagRole",
+            "ListRoleTags", "CreatePolicyVersion", "DeletePolicyVersion", "ListPolicyVersions",
+            "TagPolicy", "UntagPolicy", "ListPolicyTags", "ListAttachedRolePolicies"],
+    # data.aws_ssm_parameter resolves the management server AMI.
+    "ssm": ["GetParameter", "GetParameters"],
+    # The noun matcher cannot reach these: CreateCluster gives "cluster",
+    # UpdateClusterVersion gives "clusterversion".
+    "eks": ["DeleteNodegroup", "DeletePodIdentityAssociation",
+            "UpdateClusterConfig", "UpdateClusterVersion"],
 }
 # Declared in HCL behind a feature flag, so six weeks of CloudTrail never saw them.
 FLAGGED = {
@@ -82,6 +91,10 @@ FLAGGED = {
 }
 # Never logged: an authorization check, not an API call.
 IMPLICIT = {"iam": ["PassRole"]}
+# AWS marks these IsWrite because they are cryptographic operations, but a
+# terraform refresh calls them to read an encrypted resource. Reading a secret
+# is a read; writing one needs GenerateDataKey, which stays a write.
+READ_OVERRIDE = {"kms": {"Decrypt"}}
 
 MAKE = ("Create", "Put", "Add", "Associate", "Attach", "Register", "Allocate", "Authorize",
         "Enable", "Tag", "Run", "Import", "Request", "Initiate", "Set", "Modify", "Update")
@@ -148,8 +161,11 @@ def derive():
     for svc, a in retained_actions():  # never drop a deliberate grant
         if svc in ref and a in ref[svc]:
             final[svc].add(a)
-    return {s: {"read": sorted(a for a in v if not ref[s][a]["IsWrite"]),
-                "write": sorted(a for a in v if ref[s][a]["IsWrite"])}
+    def is_read(svc, a):
+        return not ref[svc][a]["IsWrite"] or a in READ_OVERRIDE.get(svc, ())
+
+    return {s: {"read": sorted(a for a in v if is_read(s, a)),
+                "write": sorted(a for a in v if not is_read(s, a))}
             for s, v in final.items() if v}
 
 
