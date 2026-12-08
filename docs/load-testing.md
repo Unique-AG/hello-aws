@@ -183,13 +183,20 @@ run count at all: its run belongs to its caller, so no filter on workflow name
 can reach it.
 
 It does **not** rescue every `repository_dispatch` run. Such a run records the
-tip of `main` at the moment it was dispatched, so its evidence counts only
-when that tip is the commit being released. If `main` moves on between the
-dispatch and the publication, or the release targets an older commit, the gate
-will report no load test and the run has to be repeated at the right commit.
-Closing that needs the dispatch payload to carry the release SHA and the run
-to record it, which is a change on the monorepo side; until then the automatic
-path is reliable only for publishing the tip it tested.
+tip of `main` at the moment it was dispatched, and the gate asks only that the
+recorded commit be the one being released. What that means depends on which
+release you are cutting:
+
+- **First publication of a version.** The target is the tip of `main` at
+  publication. If `main` has advanced past the commit the dispatch tested, the
+  evidence no longer names the target and another run is needed.
+- **Re-publishing an existing tag.** The target is the tag's own commit, so
+  evidence recorded at that commit still counts however far `main` has moved
+  since.
+
+Closing the first case needs the dispatch payload to carry the release SHA and
+the run to record it, which is a change on the monorepo side; until then the
+automatic path is reliable for publishing the commit it actually tested.
 
 ## What a passing run does not prove
 
