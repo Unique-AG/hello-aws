@@ -31,6 +31,9 @@ TAG = re.compile(r"^\s*tag:\s*(\S+?)(?:\s+#.*)?\s*$")
 TARGET = re.compile(r"^\s*-?\s*target:\s*(\S+?)(?:\s+#.*)?\s*$")
 # The chart appends the suffix itself, so the overlay's tag is not the whole tag.
 UNPRIVILEGED = re.compile(r"^\s*useUnprivilegedImage:\s*true(?:\s+#.*)?\s*$")
+# A flow mapping keeps the whole image on one line: image: {repository: x, tag: y}
+FLOW = {k: re.compile(r"[{,]\s*" + k + r":\s*([^,}\s]+)") for k in ("repository", "tag")}
+FLOW_UNPRIVILEGED = re.compile(r"[{,]\s*useUnprivilegedImage:\s*true\b")
 
 
 def normalise(value: str) -> str:
@@ -58,6 +61,18 @@ def references(text: str) -> tuple[set[str], set[str]]:
         return current < indent or (current == indent and line.lstrip().startswith("-"))
 
     for i, line in enumerate(lines):
+        if "{" in line:
+            flow = FLOW["repository"].search(line)
+            if flow and "mirror/" in flow.group(1):
+                repository = normalise(flow.group(1))
+                tag = FLOW["tag"].search(line)
+                if tag:
+                    suffix = "-unprivileged" if FLOW_UNPRIVILEGED.search(line) else ""
+                    tagged.add(f"{repository}:{normalise(tag.group(1)).split('@', 1)[0]}{suffix}")
+                else:
+                    untagged.add(repository)
+                continue
+
         match = REPOSITORY.match(line)
         if not match or "mirror/" not in match.group(2):
             continue
@@ -193,6 +208,24 @@ def selftest() -> int:
         (
             "a tag in the next sequence item does not pair",
             {"a": "c:\n  - image:\n      repository: mirror/x/y\n  - image:\n      tag: 1.0\n"},
+            0,
+            1,
+        ),
+        (
+            "a flow mapping is read as one image",
+            {"a": "image: {repository: mirror/grafana/grafana, tag: 12.9.9}\n"},
+            1,
+            0,
+        ),
+        (
+            "a declared flow mapping passes",
+            {"a": "image: {repository: mirror/grafana/grafana, tag: 12.4.16}\n"},
+            0,
+            0,
+        ),
+        (
+            "a flow mapping with no tag is unchecked",
+            {"a": "image: {repository: mirror/grafana/loki}\n"},
             0,
             1,
         ),
