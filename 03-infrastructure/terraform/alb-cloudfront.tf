@@ -132,15 +132,16 @@ resource "aws_lb" "cloudfront" {
 # ALB forwards traffic to this target group, which points to the Ingress NLB IPs
 # Note: ALB target groups cannot directly forward to NLB DNS names
 # We use target_type = "ip", with the addresses read from the NLB's ENIs
-# Traffic: CloudFront (HTTPS) → ALB (TLS terminated) → Ingress NLB (HTTP:80) → ingress controller
+# Traffic: CloudFront (HTTPS) → ALB (TLS terminated) → Ingress NLB (TCP:443) → ingress controller (TLS)
 resource "aws_lb_target_group" "ingress_nlb" {
-  #checkov:skip=CKV_AWS_378: see docs/security-baseline.md
   count = var.enable_ingress_nlb ? 1 : 0
 
-  name        = "${module.naming.id_short}-ing-nlb-tg"
+  # Renamed alongside the protocol move: port and protocol force replacement, and
+  # a same-named replacement collides with the group the listener still forwards to.
+  name        = "${module.naming.id_short}-ing-tls-tg"
   target_type = "ip"
-  port        = 80
-  protocol    = "HTTP"
+  port        = 443
+  protocol    = "HTTPS"
   vpc_id      = aws_vpc.main.id
 
   # Health check configuration
@@ -152,7 +153,7 @@ resource "aws_lb_target_group" "ingress_nlb" {
     timeout             = 5
     interval            = 30
     path                = "/"
-    protocol            = "HTTP"
+    protocol            = "HTTPS"
     matcher             = "200-404"
   }
 
@@ -160,6 +161,10 @@ resource "aws_lb_target_group" "ingress_nlb" {
 
   # Deregistration delay
   deregistration_delay = 30
+
+  lifecycle {
+    create_before_destroy = true
+  }
 
   tags = {
     Name = "${module.naming.id}-ingress-nlb-tg"
@@ -193,7 +198,11 @@ resource "aws_lb_target_group_attachment" "ingress_nlb" {
 
   target_group_arn = aws_lb_target_group.ingress_nlb[0].arn
   target_id        = data.aws_network_interface.ingress_nlb[count.index].private_ip
-  port             = 80
+  port             = 443
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 #######################################
@@ -240,5 +249,8 @@ resource "aws_lb_listener" "cloudfront_https" {
     target_group_arn = aws_lb_target_group.ingress_nlb[0].arn
   }
 
-  depends_on = [aws_lb.cloudfront, aws_lb_target_group.ingress_nlb, aws_acm_certificate.internal_alb]
+  # The attachment, not just the group: the listener must not switch to the
+  # replacement target group before its targets are registered.
+  depends_on = [aws_lb.cloudfront, aws_lb_target_group.ingress_nlb,
+  aws_lb_target_group_attachment.ingress_nlb, aws_acm_certificate.internal_alb]
 }
