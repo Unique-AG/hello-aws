@@ -52,6 +52,10 @@ resource "aws_iam_role_policy_attachment" "karpenter_node_ecr" {
 # Pod Identity association for aws-node, and this role follows that.
 
 resource "aws_iam_role_policy" "karpenter_node_ecr_pull_through_cache" {
+  # With no cache prefix configured there is nothing to import, and an empty
+  # Resource is not a policy AWS will take.
+  count = length(local.ecr_pull_through_cache_repository_arns) > 0 ? 1 : 0
+
   name = "ecr-pull-through-cache"
   role = aws_iam_role.karpenter_node.id
 
@@ -61,7 +65,7 @@ resource "aws_iam_role_policy" "karpenter_node_ecr_pull_through_cache" {
       {
         Effect   = "Allow"
         Action   = ["ecr:BatchImportUpstreamImage", "ecr:CreateRepository"]
-        Resource = "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/*"
+        Resource = local.ecr_pull_through_cache_repository_arns
       }
     ]
   })

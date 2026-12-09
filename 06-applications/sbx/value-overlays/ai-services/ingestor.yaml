@@ -32,3 +32,6 @@ keda:
 
 # Only to clear the chart's PDB condition; KEDA owns the count.
 replicaCount: 2
+
+# CA 9.4.
+priorityClassName: unique-product

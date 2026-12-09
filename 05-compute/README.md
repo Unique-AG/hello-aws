@@ -23,6 +23,55 @@ The EKS cluster is configured for **private-only API access** with IAM-based aut
 - **Private Endpoints**: API server accessible only from within the VPC; public access disabled
 - **Security Groups**: Cluster SG allows 443 from VPC endpoints SG, nodes SG, and management server SG; egress restricted to VPC CIDR. Nodes SG uses standalone `aws_vpc_security_group_*_rule` resources (self, VPC CIDR ingress; HTTPS egress to VPC), attached to nodes via launch template. If ingress NLB exists, the EKS managed cluster SG also allows inbound from NLB SG for health checks.
 
+### Zonal Shift
+
+`zonal_shift_config` registers the cluster with Amazon Application Recovery
+Controller. Nothing moves until someone starts a shift; what the registration buys is
+the lever. With a shift active against the cluster ARN, ARC cordons the nodes in the
+named zone, the EndpointSlice controller drops that zone's pod endpoints from
+east-west traffic, and managed node groups stop launching there. Pods are not
+evicted, so capacity returns the moment the shift is cancelled.
+
+Three things have to line up, and the IAM grant is only one of them. Karpenter holds
+`arc-zonal-shift:GetManagedResource` conditioned on this cluster's ARN, but it acts on
+a shift only when `settings.enableZonalShift` is set — the chart default is `false`,
+so the Karpenter overlay sets it explicitly. Fargate is not covered at all: EKS
+Fargate does not participate in zonal shift, and the sandbox profile's pods simply
+prefer other zones when Fargate itself notices a zonal event.
+
+Two behaviours are worth knowing before anyone pulls the lever:
+
+- **The endpoint fail-safe.** If a workload has *all* of its endpoints in the shifted
+  zone, EKS keeps sending traffic to them rather than leaving the service with none.
+  So the single-replica stores below keep serving through a shift — they do not go
+  dark.
+- **No recovery path for a zonal volume.** The nodes in the shifted zone are cordoned,
+  so a pod that restarts during a shift has to land elsewhere, and an EBS volume
+  cannot follow it across a zone boundary. A store that was serving happily stays down
+  until the shift is cancelled.
+
+**Autoshift is deliberately not enabled.** Autoshift hands AWS the trigger and adds
+practice runs that evacuate a *healthy* zone on a schedule, and AWS asks you to
+confirm first that the cluster can run with one zone fewer. This installation cannot,
+for two reasons that are structural rather than configuration:
+
+- It spans two zones, so losing one halves compute rather than removing a third, and
+  new nodes cannot be launched in the shifted zone to make up the difference.
+- Every stateful store runs a single replica on a zonal EBS volume, and the volumes
+  are split across both zones — the metrics and queue stores in one, the search,
+  vector and trace stores in the other. The fail-safe keeps them reachable, but any
+  restart during a practice run is unrecoverable until the run ends, and a weekly
+  window in which half the stores cannot be rescheduled is not a drill worth having.
+  The single-replica reasons are recorded per workload in
+  `06-applications/scheduling-exceptions.yaml`.
+
+Autoshift becomes reasonable once those stores are replicated across zones (the
+`closes_when` conditions in that file) and the product workloads carry zone topology
+spread constraints. Until then the manual lever is the right level of support — but
+it is a lever, not a reflex: a shift pushes the shifted zone's traffic onto the
+remaining replicas and stops the cluster scaling into the zone it left, so confirm
+the remaining zone can carry the load before starting one.
+
 ### Node Groups
 
 Node groups are defined via the `eks_node_groups` variable (a map of pool configurations). All pools share the same IAM role and deploy across all private subnets (multi-AZ):
@@ -175,6 +224,10 @@ It fails closed: a missing scanner, trivy exiting above 1, a tree it could not r
 
 Scan it this way instead, which does work: attach the image (a volume from its snapshot, or `losetup -P` on the raw), mount the squashfs root read-only and run `trivy rootfs` against the mount. That identifies the Ubuntu release and the Go binaries. Two limits to know: the image carries **no dpkg database**, so OS packages cannot be enumerated by any scanner and an `os-pkgs` count of zero means unknown rather than clean; and `kata-agent` is a Rust binary, outside trivy's Go analyzer.
 
+**The SBOM, and what it cannot see.** `--sbom <path>` writes a CycloneDX inventory from the same mount the scan uses, so the component list and the findings describe one attachment of the image rather than two. The workflow writes it beside the build, uploads it as the `podvm-sbom` artifact, and attests it against the `.raw` with `actions/attest-sbom` — the provenance attestation says how the image was built, this one says what ended up in it.
+
+Read its coverage with the two limits above in mind, because they bound the SBOM exactly as they bound the scan: with no dpkg database in the image, **no scanner can enumerate the OS packages**, so their absence from the document is a gap rather than a clean result; and `kata-agent` is a Rust binary, so its crates are outside trivy's analyzers. What the inventory does carry is the Ubuntu release and the Go modules compiled into the Go binaries. A zero-component result is reported as a warning rather than written out silently — the scan's own "no results means not looked at" check runs first, so by that point an empty inventory means nothing was enumerable, not that nothing was read.
+
 **Importing upstream's non-debug artifact instead.** The project publishes the plain pod VM as an OCI artifact — `quay.io/confidential-containers/podvm-generic-ubuntu-amd64`, with the debug variant under a separate `-debug-` name. `import-podvm-ami.sh` accepts the qcow2 directly and converts it, naming the raw after the qcow2's digest so a leftover conversion of a different image cannot be reused. It avoids the serial console but not the provenance question: the build workflow runs `actions/attest` with `push-to-registry`, yet neither the registry's referrers nor GitHub's attestation API holds an attestation for the released digest.
 
 ### Fargate Sandbox Isolation
@@ -212,12 +265,12 @@ ECR provides **secure container image storage** with automated vulnerability sca
 Pull-through cache reduces external registry dependencies and egress costs. For authenticated registries (Docker Hub, GHCR), creating pull-through cache rules with credentials is the recommended approach — it avoids rate limits and provides reliable, cached access to upstream images.
 
 - **Supported Upstream Registries**: Docker Hub, ECR Public, Quay.io, GCR, GHCR, Azure Container Registry (ACR). Enabled registries are configured via `ecr_pull_through_cache_upstream_registries`.
-- **ACR Credentials**: Terraform creates the secret *container* only — `aws_secretsmanager_secret.acr_credentials`, named `ecr-pullthroughcache/<registry-url>` — and never the value, so the credentials never enter Terraform state or a plan file. The value is a JSON object with `username` and `accessToken`, written by `scripts/deploy-with-acr.sh` (which reads them from 1Password) or by the secret-seeding script. A resource policy grants the ECR service-linked role access to the secret. ECR reads the secret when it creates a pull-through rule, so on a fresh account the first apply creates the secret and then fails creating the `uniquecr` rules: write the credential and re-run the layer.
+- **ACR Credentials**: Terraform creates the secret *container* only — `aws_secretsmanager_secret.acr_credentials`, named `ecr-pullthroughcache/<registry-url>` — and never the value, so the credentials never enter Terraform state or a plan file. The value is a JSON object with `username` and `accessToken`, written by `scripts/deploy-with-acr.sh` (which reads them from 1Password) or by the secret-seeding script. A resource policy grants the ECR service-linked role access to the secret. ECR reads the secret when it creates a pull-through rule, so on a fresh account the first apply creates the secret and then fails creating the `uniquecr` rules: write the credential and re-run the layer. The deploy workflow's seeding job runs after this layer whether or not it succeeded, so it can write the credential without a workstation. It probes only the secrets that are still empty, and stops before the first write if any one of those has no source it can read — so on a fresh account, where `acr-credentials` and `argocd-github-app` are both empty, a store that resolves only one leaves both unwritten. A secret that already holds a value is not probed, so a source that has since stopped resolving does not block the others unless `--force` or `--verify-sources` is given. The full sequence, and what it costs from an empty store, is in `06-applications/README.md` under Seeding from CI.
 - **Docker Hub Credentials**: same shape, gated on `enable_dockerhub_pull_through`. Terraform creates `aws_secretsmanager_secret.dockerhub_credentials`, named `ecr-pullthroughcache/docker.io`, and the seeding script writes `username` and `accessToken`. Docker Hub refuses anonymous pull-through, so **seed the value before adding `docker.io` to `ecr_pull_through_cache_upstream_registries`** — the rule cannot be created against an empty secret.
 - **Rotating ACR credentials**: re-run `./scripts/deploy-with-acr.sh compute <env>`, or write the value directly. Either way `put-secret-value` adds a new version against the same ARN, so the pull-through cache rules keep resolving and **no Terraform change is needed**.
 - **ACR Alias**: Automatically extracted from `acr_registry_url` (e.g., `myregistry` from `myregistry.azurecr.io`), registered as both the full URL and the short alias
 - **Conditional**: ACR-related cache rules are skipped entirely if `acr_registry_url` is empty
-- **Must match exactly**: the ACR entries in `ecr_pull_through_cache_upstream_registries` (the full `<registry>.azurecr.io` hostname and its short alias) must equal `acr_registry_url` and the alias derived from it. Entries with no known upstream URL are dropped without error, so a mismatch shows up only as unpullable application images; the `check` block in `ecr.tf` raises a warning when this happens. `06-applications/scripts/configure-instance.sh` rewrites the registry list and the root `common.auto.tfvars` `acr_registry_url` together to keep them in step.
+- **Must match exactly**: the ACR entries in `ecr_pull_through_cache_upstream_registries` (the full `<registry>.azurecr.io` hostname and its short alias) must equal `acr_registry_url` and the alias derived from it. Entries with no known upstream URL are dropped without error, so a mismatch shows up only as unpullable application images; the `check` block in `ecr.tf` raises a warning when this happens. `06-applications/scripts/configure-instance.sh` rewrites the registry list and the root `common.auto.tfvars` `acr_registry_url` together to keep them in step. **It does not rewrite `06-applications/secrets.yaml`**, whose `acr-credentials` entry names the target secret as a literal `ecr-pullthroughcache/<registry>`: that file ships a concrete registry where the tfvars ship `example.azurecr.io`, so an installation on a different registry must edit it by hand or the seeding job writes to a secret Terraform never created.
 
 ### Ingress NLB, ALB, and CloudFront VPC Origin (Infrastructure Layer)
 
@@ -239,7 +292,7 @@ This compute layer provides only the **AWS Load Balancer Controller IAM role** (
 
 ### EKS Cluster
 
-- **Cluster**: Private endpoint, KMS-encrypted secrets, API-only auth mode, 5 control plane log types
+- **Cluster**: Private endpoint, KMS-encrypted secrets, API-only auth mode, 5 control plane log types, registered with ARC for zonal shift (autoshift off)
 - **Access Entries**: Management server (cluster admin) + SandboxAdministrator (sbx-only, cluster admin)
 - **Security Groups**: Cluster SG (443 from VPC endpoints, nodes, management server; NLB if present) + Nodes SG (standalone rules: self, VPC CIDR, cluster) and the workload identity SG from 03 (`workload_security_group_id`), both attached via launch template
 - **Launch Template**: Per node group — attaches the nodes SG and 03's workload identity SG, encrypted gp3 EBS (KMS), IMDSv2 enforced (hop limit 2)
@@ -423,6 +476,7 @@ enable_agentcore_gateway      = false   # gateway + connector target; default fa
 - [Amazon EKS Best Practices](https://aws.github.io/aws-eks-best-practices/)
 - [EKS Access Entries](https://docs.aws.amazon.com/eks/latest/userguide/access-entries.html)
 - [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
+- [EKS Zonal Shift](https://docs.aws.amazon.com/eks/latest/userguide/zone-shift.html)
 - [ECR Pull Through Cache](https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache.html)
 - [AWS Load Balancer Controller](https://kubernetes-sigs.github.io/aws-load-balancer-controller/)
 - [TargetGroupBinding](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/targetgroupbinding/targetgroupbinding/)

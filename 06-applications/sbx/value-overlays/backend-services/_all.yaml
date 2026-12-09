@@ -159,3 +159,7 @@ prometheus:
         KubernetesPodHighCPUUsage: true
         KubernetesPodNearMemoryLimit: true
         KubernetesPersistentVolumeHighUsage: true
+
+# CA 9.4's other half: product ranks below platform, so a node under pressure
+# sheds these before the machinery that brings them back.
+priorityClassName: unique-product

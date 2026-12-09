@@ -29,7 +29,7 @@ resource "aws_efs_file_system" "docling_models" {
 }
 
 #######################################
-# Security Group — NFS access from VPC
+# Security Group — NFS access from cluster workloads
 #######################################
 
 resource "aws_security_group" "efs" {
@@ -46,13 +46,15 @@ resource "aws_security_group" "efs" {
   }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "efs_from_vpc" {
-  security_group_id = aws_security_group.efs.id
-  description       = "Allow NFS from VPC primary CIDR"
-  from_port         = 2049
-  to_port           = 2049
-  ip_protocol       = "tcp"
-  cidr_ipv4         = var.vpc_cidr
+# Only the ingestor pods mount EFS. Their node and pod ENIs carry the workload
+# group, which also covers the secondary pod CIDR.
+resource "aws_vpc_security_group_ingress_rule" "efs_from_workloads" {
+  security_group_id            = aws_security_group.efs.id
+  description                  = "NFS from in-VPC workloads"
+  from_port                    = 2049
+  to_port                      = 2049
+  ip_protocol                  = "tcp"
+  referenced_security_group_id = aws_security_group.workload.id
 }
 
 #######################################

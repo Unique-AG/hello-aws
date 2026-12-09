@@ -15,6 +15,8 @@ locals {
     isolated_subnet_ids         = data.terraform_remote_state.infrastructure.outputs.isolated_subnet_ids
     private_subnet_ids          = data.terraform_remote_state.infrastructure.outputs.private_subnet_ids
     private_subnet_cidrs        = data.terraform_remote_state.infrastructure.outputs.private_subnet_cidrs
+    workload_security_group_id  = data.terraform_remote_state.infrastructure.outputs.workload_security_group_id
+    management_server_sg_id     = data.terraform_remote_state.infrastructure.outputs.management_server_security_group_id
     kms_key_general_arn         = data.terraform_remote_state.infrastructure.outputs.kms_key_general_arn
     kms_key_secrets_manager_arn = data.terraform_remote_state.infrastructure.outputs.kms_key_secrets_manager_arn
     kms_key_cloudwatch_logs_arn = data.terraform_remote_state.infrastructure.outputs.kms_key_cloudwatch_logs_arn

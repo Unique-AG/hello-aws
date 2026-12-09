@@ -25,15 +25,15 @@ resource "aws_security_group" "elasticache" {
   }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "elasticache_from_private_subnets" {
-  for_each = toset(local.infrastructure.private_subnet_cidrs)
-
-  security_group_id = aws_security_group.elasticache.id
-  description       = "Redis TLS from private subnet (${each.value})"
-  from_port         = 6380
-  to_port           = 6380
-  ip_protocol       = "tcp"
-  cidr_ipv4         = each.value
+# Only cluster workloads speak to the cache; no script or runbook reaches it
+# from the operations box.
+resource "aws_vpc_security_group_ingress_rule" "elasticache_from_workloads" {
+  security_group_id            = aws_security_group.elasticache.id
+  description                  = "Redis TLS from in-VPC workloads"
+  from_port                    = 6380
+  to_port                      = 6380
+  ip_protocol                  = "tcp"
+  referenced_security_group_id = local.infrastructure.workload_security_group_id
 }
 
 resource "aws_vpc_security_group_egress_rule" "elasticache_to_vpc" {

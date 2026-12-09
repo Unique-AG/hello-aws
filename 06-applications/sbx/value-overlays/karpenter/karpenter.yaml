@@ -5,6 +5,9 @@ settings:
   # Drains a node on a Spot interruption or scheduled change instead of
   # losing it; the queue and its EventBridge rules are in 05-compute.
   interruptionQueue: uq-dogfood-sbx-use1-karpenter-interruption
+  # Without this Karpenter launches into a zone ARC has shifted away from; the
+  # IAM grant in 05-compute is read only once this is on.
+  enableZonalShift: true
 
 serviceAccount:
   create: true
