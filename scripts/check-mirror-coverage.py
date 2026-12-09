@@ -34,6 +34,9 @@ UNPRIVILEGED = re.compile(r"^\s*useUnprivilegedImage:\s*true(?:\s+#.*)?\s*$")
 # A flow mapping keeps the whole image on one line: image: {repository: x, tag: y}
 FLOW = {k: re.compile(r"[{,]\s*" + k + r":\s*([^,}\s]+)") for k in ("repository", "tag")}
 FLOW_UNPRIVILEGED = re.compile(r"[{,]\s*useUnprivilegedImage:\s*true\b")
+# Innermost first: a nested mapping must not lend its tag to the one outside it.
+FLOW_GROUP = re.compile(r"\{[^{}]*\}")
+TRAILING = re.compile(r"\s+#.*$")
 
 
 def normalise(value: str) -> str:
@@ -61,16 +64,21 @@ def references(text: str) -> tuple[set[str], set[str]]:
         return current < indent or (current == indent and line.lstrip().startswith("-"))
 
     for i, line in enumerate(lines):
-        if "{" in line:
-            flow = FLOW["repository"].search(line)
-            if flow and "mirror/" in flow.group(1):
+        if "{" in line and not line.lstrip().startswith("#"):
+            seen = False
+            for group in FLOW_GROUP.finditer(TRAILING.sub("", line)):
+                flow = FLOW["repository"].search(group.group(0))
+                if not flow or "mirror/" not in flow.group(1):
+                    continue
+                seen = True
                 repository = normalise(flow.group(1))
-                tag = FLOW["tag"].search(line)
+                tag = FLOW["tag"].search(group.group(0))
                 if tag:
-                    suffix = "-unprivileged" if FLOW_UNPRIVILEGED.search(line) else ""
+                    suffix = "-unprivileged" if FLOW_UNPRIVILEGED.search(group.group(0)) else ""
                     tagged.add(f"{repository}:{normalise(tag.group(1)).split('@', 1)[0]}{suffix}")
                 else:
                     untagged.add(repository)
+            if seen:
                 continue
 
         match = REPOSITORY.match(line)
@@ -227,6 +235,18 @@ def selftest() -> int:
             "a flow mapping with no tag is unchecked",
             {"a": "image: {repository: mirror/grafana/loki}\n"},
             0,
+            1,
+        ),
+        (
+            "a commented-out flow mapping is not a live reference",
+            {"a": "  # image: {repository: mirror/grafana/grafana, tag: 12.9.9}\n"},
+            0,
+            0,
+        ),
+        (
+            "a nested flow mapping does not lend its tag outward",
+            {"a": "g: {image: {repository: mirror/grafana/grafana}, s: {image: {repository: mirror/w/w, tag: 9.9}}}\n"},
+            1,
             1,
         ),
         (
