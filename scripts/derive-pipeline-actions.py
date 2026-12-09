@@ -38,14 +38,17 @@ EXTRA = {
     # Replace is in neither MAKE nor BREAK and ModifySubnetAttribute's noun does
     # not match CreateSubnet's, so noun() cannot reach either.
     # Stop/Modify/Start: resizing the management server updates it in place.
+    # ModifySecurityGroupRules: editing a rule's description updates it in place.
     "ec2": ["DeleteNetworkInterface", "DeleteSnapshot", "DeleteLaunchTemplateVersions", "DeleteVolume",
-            "ReplaceRoute", "ModifySubnetAttribute",
+            "ReplaceRoute", "ModifySubnetAttribute", "ModifySecurityGroupRules",
             "StopInstances", "StartInstances", "ModifyInstanceAttribute"],
     "elasticloadbalancing": ["RemoveTags", "AddTags"],
     "s3": ["DeleteBucket", "DeleteObject", "DeleteObjectVersion", "AbortMultipartUpload",
            "ListBucketVersions", "PutBucketLogging"],
     "secretsmanager": ["RestoreSecret", "TagResource", "UntagResource"],
-    "ecr": ["BatchDeleteImage", "DeleteLifecyclePolicy", "PutLifecyclePolicy", "GetLifecyclePolicy"],
+    # The two Put*: a repository setting is its own API, named after the setting.
+    "ecr": ["BatchDeleteImage", "DeleteLifecyclePolicy", "PutLifecyclePolicy", "GetLifecyclePolicy",
+            "PutImageTagMutability", "PutImageScanningConfiguration"],
     "logs": ["DeleteLogStream"],
     "sqs": ["TagQueue", "UntagQueue", "ListQueueTags", "GetQueueUrl", "GetQueueAttributes", "ListQueues"],
     # GetSubscriptionAttributes: refreshing an email subscription reads it.
@@ -101,7 +104,8 @@ SOURCES = ("EXTRA", "FLAGGED", "IMPLICIT", "RENAME", "READ_OVERRIDE")
 # pipeline already manages. GENERIC_TAG covers a whole service; a name-bearing
 # one (TagRole) is taken only where the pipeline creates that noun.
 GENERIC_TAG = ("TagResource", "UntagResource", "ListTagsForResource", "ListTagsOfResource",
-               "ListTags", "CreateTags", "DeleteTags", "DescribeTags", "AddTags", "RemoveTags")
+               "ListTags", "CreateTags", "DeleteTags", "DescribeTags", "AddTags", "RemoveTags",
+               "AddTagsToResource", "RemoveTagsFromResource")
 
 MAKE = ("Create", "Put", "Add", "Associate", "Attach", "Register", "Allocate", "Authorize",
         "Enable", "Tag", "Run", "Import", "Request", "Initiate", "Set", "Modify", "Update")
@@ -178,8 +182,10 @@ def derive():
                        if (c.startswith(BREAK) or c.startswith(("Update", "Modify")))
                        and noun(c) in made}
     for svc in services:  # tag actions, which an API call never logs
-        final[svc] |= {a for a in GENERIC_TAG if a in ref[svc]}
         made = {noun(a) for a in final[svc] if a.startswith(MAKE) and noun(a)}
+        if not made:  # the pipeline only reads here, so it tags nothing
+            continue
+        final[svc] |= {a for a in GENERIC_TAG if a in ref[svc]}
         final[svc] |= {c for c in ref[svc] if tag_noun(c) in made}
     for src in (EXTRA, FLAGGED, IMPLICIT):
         for svc, actions in src.items():

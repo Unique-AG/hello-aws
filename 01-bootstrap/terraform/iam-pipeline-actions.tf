@@ -86,7 +86,6 @@ locals {
     "iam:ListUserPolicies", "iam:ListUserTags", "iam:ListUsers",
     # inspector2
     "inspector2:BatchGetAccountStatus", "inspector2:ListAccountPermissions",
-    "inspector2:ListTagsForResource",
     # kms
     "kms:Decrypt", "kms:DescribeKey", "kms:GetKeyPolicy", "kms:GetKeyRotationStatus",
     "kms:ListAliases", "kms:ListResourceTags",
@@ -122,7 +121,7 @@ locals {
     # sqs
     "sqs:GetQueueAttributes", "sqs:GetQueueUrl", "sqs:ListQueueTags", "sqs:ListQueues",
     # ssm
-    "ssm:GetParameter", "ssm:GetParameters", "ssm:ListTagsForResource",
+    "ssm:GetParameter", "ssm:GetParameters",
     # sts
     "sts:GetCallerIdentity",
   ]
@@ -184,15 +183,17 @@ locals {
     "ec2:DetachInternetGateway", "ec2:DisableEbsEncryptionByDefault", "ec2:DisableImage",
     "ec2:DisassociateAddress", "ec2:DisassociateRouteTable", "ec2:DisassociateVpcCidrBlock",
     "ec2:EnableEbsEncryptionByDefault", "ec2:ImportSnapshot", "ec2:ModifyEbsDefaultKmsKeyId",
-    "ec2:ModifyInstanceAttribute", "ec2:ModifyLaunchTemplate", "ec2:ModifySubnetAttribute",
-    "ec2:ModifyTransitGatewayVpcAttachment", "ec2:ModifyVpcAttribute", "ec2:ModifyVpcEndpoint",
-    "ec2:RegisterImage", "ec2:ReleaseAddress", "ec2:ReplaceRoute",
-    "ec2:RevokeSecurityGroupEgress", "ec2:RevokeSecurityGroupIngress", "ec2:RunInstances",
-    "ec2:StartInstances", "ec2:StopInstances", "ec2:TerminateInstances",
+    "ec2:ModifyInstanceAttribute", "ec2:ModifyLaunchTemplate", "ec2:ModifySecurityGroupRules",
+    "ec2:ModifySubnetAttribute", "ec2:ModifyTransitGatewayVpcAttachment",
+    "ec2:ModifyVpcAttribute", "ec2:ModifyVpcEndpoint", "ec2:RegisterImage",
+    "ec2:ReleaseAddress", "ec2:ReplaceRoute", "ec2:RevokeSecurityGroupEgress",
+    "ec2:RevokeSecurityGroupIngress", "ec2:RunInstances", "ec2:StartInstances",
+    "ec2:StopInstances", "ec2:TerminateInstances",
     # ecr
     "ecr:BatchDeleteImage", "ecr:CompleteLayerUpload", "ecr:CreatePullThroughCacheRule",
     "ecr:CreateRepository", "ecr:DeleteLifecyclePolicy", "ecr:DeletePullThroughCacheRule",
-    "ecr:DeleteRepository", "ecr:InitiateLayerUpload", "ecr:PutImage", "ecr:PutLifecyclePolicy",
+    "ecr:DeleteRepository", "ecr:InitiateLayerUpload", "ecr:PutImage",
+    "ecr:PutImageScanningConfiguration", "ecr:PutImageTagMutability", "ecr:PutLifecyclePolicy",
     "ecr:PutRegistryScanningConfiguration", "ecr:TagResource", "ecr:UntagResource",
     "ecr:UpdatePullThroughCacheRule", "ecr:UploadLayerPart",
     # eks
@@ -210,7 +211,7 @@ locals {
     "elasticache:DeleteCacheCluster", "elasticache:DeleteCacheParameterGroup",
     "elasticache:DeleteCacheSubnetGroup", "elasticache:DeleteReplicationGroup",
     "elasticache:ModifyCacheParameterGroup", "elasticache:ModifyCacheSubnetGroup",
-    "elasticache:ModifyReplicationGroup",
+    "elasticache:ModifyReplicationGroup", "elasticache:RemoveTagsFromResource",
     # elasticfilesystem
     "elasticfilesystem:CreateFileSystem", "elasticfilesystem:CreateMountTarget",
     "elasticfilesystem:CreateTags", "elasticfilesystem:DeleteFileSystem",
@@ -250,8 +251,7 @@ locals {
     "iam:UpdateOpenIDConnectProvider", "iam:UpdateOpenIDConnectProviderThumbprint",
     "iam:UpdateRole", "iam:UpdateUser",
     # inspector2
-    "inspector2:Disable", "inspector2:Enable", "inspector2:TagResource",
-    "inspector2:UntagResource",
+    "inspector2:Disable", "inspector2:Enable",
     # kms
     "kms:CancelKeyDeletion", "kms:CreateAlias", "kms:CreateGrant", "kms:CreateKey",
     "kms:DeleteAlias", "kms:DisableKey", "kms:DisableKeyRotation", "kms:EnableKeyRotation",
@@ -272,6 +272,7 @@ locals {
     "rds:CreateDBInstance", "rds:CreateDBSubnetGroup", "rds:DeleteDBCluster",
     "rds:DeleteDBClusterParameterGroup", "rds:DeleteDBInstance", "rds:DeleteDBSubnetGroup",
     "rds:ModifyDBCluster", "rds:ModifyDBInstance", "rds:ModifyDBSubnetGroup",
+    "rds:RemoveTagsFromResource",
     # route53
     "route53:AssociateVPCWithHostedZone", "route53:DisassociateVPCFromHostedZone",
     # s3
