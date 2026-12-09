@@ -50,7 +50,9 @@ jobs:
       - name: fmt
         run: terraform -chdir=${{ matrix.dir }}/terraform fmt -check -recursive
       - name: init
-        run: terraform -chdir=${{ matrix.dir }}/terraform init -backend=false
+        # readonly so a change that would move a provider fails here instead of
+        # relocking in the runner; the apply paths keep the default.
+        run: terraform -chdir=${{ matrix.dir }}/terraform init -backend=false -lockfile=readonly
       - name: validate
         run: terraform -chdir=${{ matrix.dir }}/terraform validate -no-color
       - name: tflint

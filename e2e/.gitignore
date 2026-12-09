@@ -9,4 +9,3 @@ results.json
 validation.json
 load-summary.json
 playwright/.cache/
-package-lock.json

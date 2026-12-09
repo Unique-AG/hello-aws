@@ -93,6 +93,21 @@ Config is env-driven (see `config.ts`): set `BASE_DOMAIN` and the sibling hosts
 (`api.<base>`, `id.<base>`) are derived automatically; override individual URLs
 only if your DNS differs.
 
+### Changing a dependency
+
+`package-lock.json` is committed and CI installs from it with `npm ci`, so a
+dependency change has to update the lock:
+
+```bash
+npm install --package-lock-only --ignore-scripts
+```
+
+`.npmrc` sets `min-release-age=7`, so npm will not resolve a version published
+in the last seven days. **That is enforced only by npm 11.10.0 and later** —
+older npm ignores the setting without saying so and would quietly relock
+against a release made minutes ago. `package.json` declares the floor in
+`engines`, so npm warns when you are below it.
+
 ## Run in CI (your fork)
 
 Two workflows under `.github/workflows/`:
