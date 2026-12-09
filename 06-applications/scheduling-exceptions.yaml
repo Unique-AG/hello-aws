@@ -152,8 +152,9 @@ priority_class:
   - workloads: [assistants-core, sbx-gateway]
     kind: chart
     reason: >-
-      helm/assistants-core and helm/sbx-gateway at 2026.46.1 render no
-      priorityClassName; neither exposes any scheduling field at all.
+      helm/assistants-core and helm/sbx-gateway render no priorityClassName;
+      neither exposes any scheduling field at all.
+    verified_at: rendered at chart 2026.46.1; not re-rendered at 2026.50.0
     closes_when: >-
       The rendered pod spec names a priority class ranked above product
       services. A chart that merely takes the value does not close this:
