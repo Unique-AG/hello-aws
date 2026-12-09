@@ -4,6 +4,9 @@
   "private": true,
   "description": "Self-contained browser + API end-to-end tests for a Unique deployment on AWS. Fork this repo, set your .env, and run against your own tenant.",
   "type": "module",
+  "engines": {
+    "npm": ">=11.10.0"
+  },
   "scripts": {
     "test": "playwright test",
     "test:watchdog": "playwright test --grep @watchdog",

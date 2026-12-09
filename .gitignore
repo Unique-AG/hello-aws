@@ -2,10 +2,12 @@
 # Excludes state files, crash logs, and local overrides
 # backend-config.hcl files are generated from templates by bootstrap script
 
-# Local .terraform directories and lock files
+# Local .terraform directories. The provider lock files are committed:
+# without them every init takes the newest provider the constraint allows.
 **/.terraform/
 .terraform/
-**/.terraform.lock.hcl
+# Only a root module's lock is read, so one under modules/ is local residue.
+modules/**/.terraform.lock.hcl
 
 # .tfstate files
 *.tfstate

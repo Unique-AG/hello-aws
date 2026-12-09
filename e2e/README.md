@@ -15,6 +15,25 @@ at your own tenant, and run.**
 | Public SDK | `@smoke` | ingestion retrieval: an ingested document comes back, asked of each index separately |
 | API (GraphQL) | `@smoke @conduct` | Conduct: code runs in the sandbox, the workspace persists across turns, a generated file is stored |
 | Browser (Chromium) | `@smoke @conduct` | Conduct: the answer renders a code-execution card |
+| API (GraphQL) | load | chat answer time under a driven arrival rate — `load/chat.js`, run by k6, not Playwright |
+
+## Load test
+
+`load/chat.js` measures how long a question takes to be answered, at the
+gateway, under a fixed arrival rate. It is a separate tool (k6) because
+Playwright's parallelism is workers rather than arrival rate and it has no
+percentile machinery. It gates release publication; the pass rule, the driven
+load and the cost per run are in
+[`docs/load-testing.md`](../docs/load-testing.md).
+
+```bash
+set -a; . ./.env; set +a       # k6 reads the process environment, not .env
+k6 run load/chat.js
+```
+
+It shares the `e2e-aws-suite` concurrency group with the Playwright suites:
+one tenant and one test user cannot serve two at once, and a competing suite
+would distort the latency being measured.
 
 ## Known failure: ingestion (sbx, as of 2026-11-23)
 
@@ -73,6 +92,21 @@ npm run report            # open the last HTML report
 Config is env-driven (see `config.ts`): set `BASE_DOMAIN` and the sibling hosts
 (`api.<base>`, `id.<base>`) are derived automatically; override individual URLs
 only if your DNS differs.
+
+### Changing a dependency
+
+`package-lock.json` is committed and CI installs from it with `npm ci`, so a
+dependency change has to update the lock:
+
+```bash
+npm install --package-lock-only --ignore-scripts
+```
+
+`.npmrc` sets `min-release-age=7`, so npm will not resolve a version published
+in the last seven days. **That is enforced only by npm 11.10.0 and later** —
+older npm ignores the setting without saying so and would quietly relock
+against a release made minutes ago. `package.json` declares the floor in
+`engines`, so npm warns when you are below it.
 
 ## Run in CI (your fork)
 

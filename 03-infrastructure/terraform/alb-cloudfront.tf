@@ -131,7 +131,7 @@ resource "aws_lb" "cloudfront" {
 # Target Group for Ingress NLB
 # ALB forwards traffic to this target group, which points to the Ingress NLB IPs
 # Note: ALB target groups cannot directly forward to NLB DNS names
-# We use target_type = "ip" and resolve the NLB DNS to IP addresses
+# We use target_type = "ip", with the addresses read from the NLB's ENIs
 # Traffic: CloudFront (HTTPS) → ALB (TLS terminated) → Ingress NLB (TCP:443) → ingress controller (TLS)
 resource "aws_lb_target_group" "ingress_nlb" {
   count = var.enable_ingress_nlb ? 1 : 0
@@ -249,5 +249,8 @@ resource "aws_lb_listener" "cloudfront_https" {
     target_group_arn = aws_lb_target_group.ingress_nlb[0].arn
   }
 
-  depends_on = [aws_lb.cloudfront, aws_lb_target_group.ingress_nlb, aws_acm_certificate.internal_alb]
+  # The attachment, not just the group: the listener must not switch to the
+  # replacement target group before its targets are registered.
+  depends_on = [aws_lb.cloudfront, aws_lb_target_group.ingress_nlb,
+  aws_lb_target_group_attachment.ingress_nlb, aws_acm_certificate.internal_alb]
 }

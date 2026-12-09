@@ -96,7 +96,42 @@ S3_SECRET_ARN=$(echo "$SECRET_ARNS" | jq -r '.s3_secret_access_key // empty')
 # A derived entry stands for several secrets; --only matches its manifest name.
 wanted() { [[ -z "$ONLY" || "$ONLY" == "$1" ]]; }
 
-entries() { yq -o=json '.secrets' "$MANIFEST" | jq -c '.[]'; }
+# 05-compute names the ACR secret after acr_registry_url and creates none at
+# all when that is empty, so an id spelling it must follow the variable, not a
+# registry frozen into this file.
+ACR_REGISTRY=""
+# shellcheck disable=SC2016 # the literal placeholder, not an expansion
+if grep -qF '${acr_registry_url}' "$MANIFEST"; then
+  ROOT_TFVARS="${PROJECT_ROOT}/common.auto.tfvars"
+  # Absent is not the same as empty: empty means no secret was created, absent
+  # means we cannot tell, and skipping a required secret on a guess is worse.
+  [[ -f "$ROOT_TFVARS" ]] \
+    || error "secrets.yaml names \${acr_registry_url}, but ${ROOT_TFVARS} is not there to resolve it."
+  # Block comments are stripped first: an assignment inside /* */ is not the
+  # one Terraform uses, and reading it would skip a credential that exists.
+  ACR_REGISTRY=$(awk '{ l = $0; o = ""
+      while (length(l)) {
+        if (blk) { p = index(l, "*/"); if (!p) { l = ""; break }
+                   l = substr(l, p + 2); blk = 0 }
+        else     { p = index(l, "/*"); if (!p) { o = o l; break }
+                   o = o substr(l, 1, p - 1); l = substr(l, p + 2); blk = 1 }
+      }
+      print o }' "$ROOT_TFVARS" \
+    | sed -nE 's/^[[:space:]]*acr_registry_url[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' | head -1)
+  [[ -n "$ACR_REGISTRY" ]] \
+    || info "acr_registry_url is empty, so no ACR secret exists: skipping the entries that name it."
+fi
+
+# Entries reach every loop through here, so the registry is substituted once.
+# split/join, not sub: the value is a hostname, not a regular expression.
+entries() {
+  yq -o=json '.secrets' "$MANIFEST" | jq -c --arg acr "$ACR_REGISTRY" '
+    .[]
+    | if (.id? // "") | contains("${acr_registry_url}")
+      then if $acr == "" then empty
+           else .id |= (split("${acr_registry_url}") | join($acr)) end
+      else . end'
+}
 field()   { echo "$1" | jq -r "$2 // empty"; }
 
 # Resolve a manifest entry to the Secrets Manager id it writes to.
