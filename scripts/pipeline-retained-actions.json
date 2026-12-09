@@ -1,0 +1,85 @@
+{
+ "cloudformation": [
+  "CancelResourceRequest",
+  "CreateResource",
+  "DeleteResource",
+  "DescribeType",
+  "GetResource",
+  "GetResourceRequestStatus",
+  "ListResourceRequests",
+  "ListResources",
+  "UpdateResource"
+ ],
+ "iam": [
+  "CreatePolicy",
+  "CreateServiceLinkedRole",
+  "CreateUser",
+  "DeletePolicy",
+  "DeleteUser",
+  "DeleteUserPolicy",
+  "GetPolicy",
+  "GetPolicyVersion",
+  "GetUser",
+  "GetUserPolicy",
+  "ListPolicyVersions",
+  "ListUserPolicies",
+  "ListUsers",
+  "PassRole",
+  "PutUserPolicy",
+  "TagUser"
+ ],
+ "inspector2": [
+  "BatchGetAccountStatus",
+  "Disable",
+  "Enable",
+  "ListAccountPermissions"
+ ],
+ "organizations": [
+  "DescribeOrganization"
+ ],
+ "s3": [
+  "CreateBucket",
+  "DeleteBucket",
+  "DeleteObject",
+  "GetAccelerateConfiguration",
+  "GetBucketAcl",
+  "GetBucketCORS",
+  "GetBucketLocation",
+  "GetBucketLogging",
+  "GetBucketObjectLockConfiguration",
+  "GetBucketOwnershipControls",
+  "GetBucketPolicy",
+  "GetBucketPolicyStatus",
+  "GetBucketPublicAccessBlock",
+  "GetBucketRequestPayment",
+  "GetBucketTagging",
+  "GetBucketVersioning",
+  "GetBucketWebsite",
+  "GetEncryptionConfiguration",
+  "GetLifecycleConfiguration",
+  "GetObject",
+  "GetReplicationConfiguration",
+  "ListBucket",
+  "PutBucketAcl",
+  "PutBucketOwnershipControls",
+  "PutBucketPolicy",
+  "PutBucketPublicAccessBlock",
+  "PutBucketTagging",
+  "PutBucketVersioning",
+  "PutEncryptionConfiguration",
+  "PutLifecycleConfiguration",
+  "PutObject"
+ ],
+ "servicequotas": [
+  "GetAWSDefaultServiceQuota",
+  "GetRequestedServiceQuotaChange",
+  "GetServiceQuota",
+  "ListRequestedServiceQuotaChangeHistoryByQuota",
+  "ListServiceQuotas",
+  "ListTagsForResource",
+  "RequestServiceQuotaIncrease"
+ ],
+ "sts": [
+  "GetCallerIdentity"
+ ]
+}
