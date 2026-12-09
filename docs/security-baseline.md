@@ -190,6 +190,15 @@ the authoritative read/write split via `IsWrite`. Two deliberate departures from
 it: `kms:Decrypt` is treated as a read, because a terraform refresh calls it to
 read an encrypted resource, while `kms:GenerateDataKey` stays a write.
 
+The first apply after this change needs one permission the role does not yet
+hold. The generated policies are tagged, and creating a tagged policy needs
+`iam:TagPolicy` as well as `iam:CreatePolicy`. The set being installed grants
+it, but the role doing the installing is still the previous one, so the apply
+that introduces the narrowing cannot tag the policies it is creating. Grant
+`iam:TagPolicy` to the pipeline role once, out of band, scoped to the
+`*-pipeline-*` policies; it is redundant as soon as the apply succeeds, because
+the installed set carries it.
+
 The read set is attached to both roles and the write set only to the role that
 applies, so the plan role holds reads a plan does not strictly need:
 `secretsmanager:GetSecretValue` it does need (refreshing
