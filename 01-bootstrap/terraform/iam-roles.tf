@@ -65,7 +65,7 @@ resource "aws_iam_role" "github_actions_plan" {
     local.tags,
     {
       Name        = local.github_actions_plan_role_name
-      Description = "IAM role for GitHub Actions OIDC, read-only"
+      Description = "IAM role for GitHub Actions OIDC - plan only"
     }
   )
 }
