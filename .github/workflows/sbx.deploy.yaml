@@ -66,6 +66,19 @@ jobs:
           ${pr}"
           python3 scripts/check-drift-hold.py --deploying
 
+  # Runs beside the apply rather than gating it: a missing copy does not make
+  # the Terraform wrong, and Argo CD syncs on its own clock regardless. Its own
+  # concurrency group serialises this against the push-triggered run, and a
+  # copy already at the right digest is skipped, so the pair is idempotent.
+  mirror:
+    name: "mirror artifacts"
+    needs: hold
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/mirror.images.yaml
+    secrets: inherit
+
   bootstrap:
     needs: hold
     runs-on: ubuntu-latest

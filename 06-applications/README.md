@@ -39,18 +39,25 @@ cp secrets-sources.yaml.template sbx/secrets-sources.yaml
 #    Run the "[img] Mirror third-party artifacts" workflow in your fork against
 #    the branch you are deploying — it reads mirror-artifacts.yaml from the ref
 #    it runs on, so a run on main copies nothing added only to deploy. Let it
-#    finish: apps listed there cannot start until it has, and it is
-#    dispatch-only, so nothing triggers it for you. It assumes the fork's
-#    AWS_ROLE_ARN secret, the OIDC role from 01-bootstrap, since it writes to
-#    your ECR.
+#    finish: apps listed there cannot start until it has, and on a first
+#    bring-up nothing has pushed to a deploy branch yet to trigger it. It
+#    assumes the fork's AWS_ROLE_ARN secret, the OIDC role from 01-bootstrap,
+#    since it writes to your ECR.
 
 # 8. Bootstrap ArgoCD
 helmfile -e sbx -f argo-bootstrap.yaml.gotmpl sync
 ```
 
-Re-run the mirror workflow after any change to `mirror-artifacts.yaml`, on the
-branch that carries the change and before syncing the apps that use it — a new
-entry is only a declaration until the workflow copies the image.
+A new entry is only a declaration until the workflow copies the image, so the
+mirror runs itself: a push to a `deploy/**` branch that changes
+`mirror-artifacts.yaml` triggers it, and the sbx deploy calls it on every apply.
+Both are idempotent — a copy already at the declared digest is skipped. Dispatch
+it by hand only for a branch neither covers, such as a first bring-up.
+
+`scripts/check-mirror-coverage.py` fails a pull request that names an image
+under `mirror/` with an explicit tag the list does not declare. A reference that
+takes the chart's default tag is reported as unchecked: that tag is visible only
+after rendering, so bumping such a chart still needs the list checked by hand.
 
 `seed-secrets.sh --check` writes nothing and exits non-zero while any required
 secret is still empty, so it also answers "was this environment ever seeded?"
