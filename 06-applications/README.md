@@ -56,6 +56,15 @@ entry is only a declaration until the workflow copies the image.
 secret is still empty, so it also answers "was this environment ever seeded?"
 long after the fact.
 
+One inventory entry is not a constant. `05-compute` names the ACR pull-through
+credential after `acr_registry_url` and creates no secret at all when that is
+empty, so `secrets.yaml` writes the target as
+`ecr-pullthroughcache/${acr_registry_url}` and the script resolves it from the
+root `common.auto.tfvars` — the same file Terraform reads. An installation that
+sets no registry has that entry skipped rather than reported missing. If the
+tfvars file is absent the run stops: empty means there is nothing to seed,
+absent means we cannot tell, and guessing would skip a required credential.
+
 ## Seeding from CI
 
 Step 6 above is the workstation route. The deploy workflow runs the same script

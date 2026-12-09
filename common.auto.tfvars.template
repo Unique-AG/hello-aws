@@ -36,7 +36,9 @@ product_moniker = "df"         # Short form for resource names (2-10 chars)
 # this var-file would override the CI value. The variable defaults to "0.0.0"
 # in each layer's variables.tf for local/manual runs without a tag.
 
-# Azure Container Registry (for ECR pull-through cache in compute layer)
+# Azure Container Registry (for ECR pull-through cache in compute layer).
+# Leave it "" if you have none: the cache rules, the credential secret and the
+# secrets.yaml entry that seeds it are all conditional on this value.
 acr_registry_url = "example.azurecr.io"  # Your Azure Container Registry URL
 
 #######################################
