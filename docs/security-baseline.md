@@ -157,8 +157,9 @@ because each alone is unsafe:
    through a destroy.
 2. **The teardown counterpart of every create-ish action**, matched on the
    resource noun so irregular names are reached: `DeleteVpcEndpoints` is plural,
-   `DeleteAlarms` is plural, and KMS has `ScheduleKeyDeletion` and no
-   `DeleteKey` at all.
+   `DeleteAlarms` is plural, KMS has `ScheduleKeyDeletion` and no `DeleteKey`
+   at all, and a setting that is restored rather than deleted is reset
+   (`ResetEbsDefaultKmsKeyId`).
 3. **Every action the previous wildcard policy named explicitly**
    (`scripts/pipeline-retained-actions.json`). Those were deliberate, so
    narrowing may collapse a wildcard but never drops a named action. An action
@@ -178,11 +179,12 @@ so never appears in CloudTrail at all; and a handful of services declared in HCL
 behind a feature flag, which the CloudTrail window likewise never saw.
 
 Rules 2 and 4 both match on the resource noun, which cannot bridge a setting
-that AWS exposes as its own API: `CreateRepository` and
-`PutImageTagMutability` share no noun, and neither do
-`AuthorizeSecurityGroupIngress` and `ModifySecurityGroupRules`. Those are named
-one at a time in the script's `EXTRA` table, each with the change that provokes
-the call.
+or a scaling operation that AWS exposes as its own API, named after the thing
+being changed rather than the thing that owns it: `CreateRepository` and
+`PutImageTagMutability` share no noun, nor do `AuthorizeSecurityGroupIngress`
+and `ModifySecurityGroupRules`, nor `CreateReplicationGroup` and
+`IncreaseReplicaCount`. Those are named one at a time in the script's `EXTRA`
+table, each with the change that provokes the call.
 
 Every name is validated against the AWS service reference, which also supplies
 the authoritative read/write split via `IsWrite`. Two deliberate departures from

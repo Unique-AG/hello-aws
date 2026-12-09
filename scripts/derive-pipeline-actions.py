@@ -57,7 +57,9 @@ EXTRA = {
     "events": ["RemoveTargets", "DeleteRule", "ListRules"],
     "cloudwatch": ["DeleteAlarms"],
     "acm": ["DeleteCertificate", "AddTagsToCertificate", "RemoveTagsFromCertificate"],
-    "elasticache": ["DeleteCacheCluster"],
+    # The replica-count pair: scaling a replication group is its own API, and
+    # its noun is the count rather than the group, so rule 2 cannot reach it.
+    "elasticache": ["DeleteCacheCluster", "IncreaseReplicaCount", "DecreaseReplicaCount"],
     "rds": ["DeleteDBClusterParameterGroup", "CreateDBClusterParameterGroup",
             "ModifyDBCluster", "ModifyDBInstance"],
     # These policies are customer managed, so updating one is a new version
@@ -110,7 +112,7 @@ GENERIC_TAG = ("TagResource", "UntagResource", "ListTagsForResource", "ListTagsO
 MAKE = ("Create", "Put", "Add", "Associate", "Attach", "Register", "Allocate", "Authorize",
         "Enable", "Tag", "Run", "Import", "Request", "Initiate", "Set", "Modify", "Update")
 BREAK = ("Delete", "Remove", "Disassociate", "Detach", "Deregister", "Release", "Revoke",
-         "Disable", "Untag", "Terminate")
+         "Disable", "Untag", "Terminate", "Reset")
 
 
 def fetch_reference(services):

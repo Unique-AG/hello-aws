@@ -186,9 +186,9 @@ locals {
     "ec2:ModifyInstanceAttribute", "ec2:ModifyLaunchTemplate", "ec2:ModifySecurityGroupRules",
     "ec2:ModifySubnetAttribute", "ec2:ModifyTransitGatewayVpcAttachment",
     "ec2:ModifyVpcAttribute", "ec2:ModifyVpcEndpoint", "ec2:RegisterImage",
-    "ec2:ReleaseAddress", "ec2:ReplaceRoute", "ec2:RevokeSecurityGroupEgress",
-    "ec2:RevokeSecurityGroupIngress", "ec2:RunInstances", "ec2:StartInstances",
-    "ec2:StopInstances", "ec2:TerminateInstances",
+    "ec2:ReleaseAddress", "ec2:ReplaceRoute", "ec2:ResetEbsDefaultKmsKeyId",
+    "ec2:RevokeSecurityGroupEgress", "ec2:RevokeSecurityGroupIngress", "ec2:RunInstances",
+    "ec2:StartInstances", "ec2:StopInstances", "ec2:TerminateInstances",
     # ecr
     "ecr:BatchDeleteImage", "ecr:CompleteLayerUpload", "ecr:CreatePullThroughCacheRule",
     "ecr:CreateRepository", "ecr:DeleteLifecyclePolicy", "ecr:DeletePullThroughCacheRule",
@@ -208,10 +208,12 @@ locals {
     # elasticache
     "elasticache:AddTagsToResource", "elasticache:CreateCacheParameterGroup",
     "elasticache:CreateCacheSubnetGroup", "elasticache:CreateReplicationGroup",
-    "elasticache:DeleteCacheCluster", "elasticache:DeleteCacheParameterGroup",
-    "elasticache:DeleteCacheSubnetGroup", "elasticache:DeleteReplicationGroup",
+    "elasticache:DecreaseReplicaCount", "elasticache:DeleteCacheCluster",
+    "elasticache:DeleteCacheParameterGroup", "elasticache:DeleteCacheSubnetGroup",
+    "elasticache:DeleteReplicationGroup", "elasticache:IncreaseReplicaCount",
     "elasticache:ModifyCacheParameterGroup", "elasticache:ModifyCacheSubnetGroup",
     "elasticache:ModifyReplicationGroup", "elasticache:RemoveTagsFromResource",
+    "elasticache:ResetCacheParameterGroup",
     # elasticfilesystem
     "elasticfilesystem:CreateFileSystem", "elasticfilesystem:CreateMountTarget",
     "elasticfilesystem:CreateTags", "elasticfilesystem:DeleteFileSystem",
