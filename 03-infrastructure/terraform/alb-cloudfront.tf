@@ -249,5 +249,8 @@ resource "aws_lb_listener" "cloudfront_https" {
     target_group_arn = aws_lb_target_group.ingress_nlb[0].arn
   }
 
-  depends_on = [aws_lb.cloudfront, aws_lb_target_group.ingress_nlb, aws_acm_certificate.internal_alb]
+  # The attachment, not just the group: the listener must not switch to the
+  # replacement target group before its targets are registered.
+  depends_on = [aws_lb.cloudfront, aws_lb_target_group.ingress_nlb,
+  aws_lb_target_group_attachment.ingress_nlb, aws_acm_certificate.internal_alb]
 }
