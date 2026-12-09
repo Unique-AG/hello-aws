@@ -39,9 +39,11 @@ EXTRA = {
     # not match CreateSubnet's, so noun() cannot reach either.
     # Stop/Modify/Start: resizing the management server updates it in place.
     # ModifySecurityGroupRules: editing a rule's description updates it in place.
+    # ModifyVolume: a larger disk_size resizes the root volume without replacing it.
     "ec2": ["DeleteNetworkInterface", "DeleteSnapshot", "DeleteLaunchTemplateVersions", "DeleteVolume",
             "ReplaceRoute", "ModifySubnetAttribute", "ModifySecurityGroupRules",
-            "StopInstances", "StartInstances", "ModifyInstanceAttribute"],
+            "StopInstances", "StartInstances", "ModifyInstanceAttribute",
+            "ModifyVolume", "DescribeVolumesModifications"],
     "elasticloadbalancing": ["RemoveTags", "AddTags"],
     "s3": ["DeleteBucket", "DeleteObject", "DeleteObjectVersion", "AbortMultipartUpload",
            "ListBucketVersions", "PutBucketLogging"],
@@ -52,7 +54,7 @@ EXTRA = {
     "logs": ["DeleteLogStream"],
     "sqs": ["TagQueue", "UntagQueue", "ListQueueTags", "GetQueueUrl", "GetQueueAttributes", "ListQueues"],
     # GetSubscriptionAttributes: refreshing an email subscription reads it.
-    "sns": ["TagResource", "UntagResource", "ListTopics", "Unsubscribe",
+    "sns": ["Subscribe", "TagResource", "UntagResource", "ListTopics", "Unsubscribe",
             "GetSubscriptionAttributes"],
     "events": ["RemoveTargets", "DeleteRule", "ListRules"],
     "cloudwatch": ["DeleteAlarms"],
@@ -60,8 +62,9 @@ EXTRA = {
     # The replica-count pair: scaling a replication group is its own API, and
     # its noun is the count rather than the group, so rule 2 cannot reach it.
     "elasticache": ["DeleteCacheCluster", "IncreaseReplicaCount", "DecreaseReplicaCount"],
+    # CreateDBClusterSnapshot: deleting a cluster with a final snapshot calls it.
     "rds": ["DeleteDBClusterParameterGroup", "CreateDBClusterParameterGroup",
-            "ModifyDBCluster", "ModifyDBInstance"],
+            "ModifyDBCluster", "ModifyDBInstance", "CreateDBClusterSnapshot"],
     # These policies are customer managed, so updating one is a new version
     # rather than a PutRolePolicy, and creating a tagged one needs TagPolicy.
     "iam": ["DeleteRolePolicy", "RemoveRoleFromInstanceProfile", "TagRole", "UntagRole",
@@ -70,7 +73,8 @@ EXTRA = {
             "TagOpenIDConnectProvider", "UntagOpenIDConnectProvider",
             "ListOpenIDConnectProviderTags",
             "TagInstanceProfile", "UntagInstanceProfile", "ListInstanceProfileTags",
-            "UpdateOpenIDConnectProviderThumbprint"],
+            "UpdateOpenIDConnectProviderThumbprint",
+            "PutRolePermissionsBoundary", "DeleteRolePermissionsBoundary"],
     # data.aws_ssm_parameter resolves the management server AMI.
     "ssm": ["GetParameter", "GetParameters"],
     # The noun matcher cannot reach these: CreateCluster gives "cluster",
