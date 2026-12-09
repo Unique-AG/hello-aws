@@ -32,7 +32,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 # Keep in step with .github/workflows/tf.validate.yaml
 TRIVY_PINNED_VERSION="0.74.0"
-CHECKOV_PINNED_VERSION="3.2.526"
+CHECKOV_PINNED_VERSION="3.3.29"
 
 # Colors for output
 RED='\033[0;31m'
@@ -184,7 +184,7 @@ echo -e "${YELLOW}🔍 Checking prerequisites...${NC}"
 # Check if Terraform is installed
 if ! command -v terraform &>/dev/null; then
   echo -e "${RED}❌ Error: Terraform is not installed${NC}"
-  echo -e "${YELLOW}   Please install Terraform:${NC}"
+  echo -e "${YELLOW}   Every layer declares its own floor in versions.tf; 1.11.0 initialises all of them.${NC}"
   echo -e "${YELLOW}   macOS: brew install terraform${NC}"
   echo -e "${YELLOW}   Linux: See https://www.terraform.io/downloads${NC}"
   exit 1
@@ -519,10 +519,12 @@ if [[ "$TFLINT_AVAILABLE" == "false" ]]; then
   echo -e "   ${YELLOW}Install tflint:${NC} brew install tflint"
 fi
 if [[ "$TRIVY_AVAILABLE" == "false" ]]; then
-  echo -e "   ${YELLOW}Install trivy:${NC} brew install trivy"
+  echo -e "   ${YELLOW}Install trivy:${NC} brew install trivy  (CI pins ${TRIVY_PINNED_VERSION})"
 fi
 if [[ "$CHECKOV_AVAILABLE" == "false" ]]; then
-  echo -e "   ${YELLOW}Install checkov:${NC} pip install checkov"
+  echo -e "   ${YELLOW}Install checkov:${NC} pip install checkov==${CHECKOV_PINNED_VERSION}"
 fi
+# Both tools report different findings between versions, so an unpinned
+# install can pass here and fail the same layer in CI.
 echo ""
 
