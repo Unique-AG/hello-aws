@@ -37,8 +37,10 @@ EXTRA = {
             "TagResource", "UntagResource"],
     # Replace is in neither MAKE nor BREAK and ModifySubnetAttribute's noun does
     # not match CreateSubnet's, so noun() cannot reach either.
+    # Stop/Modify/Start: resizing the management server updates it in place.
     "ec2": ["DeleteNetworkInterface", "DeleteSnapshot", "DeleteLaunchTemplateVersions", "DeleteVolume",
-            "ReplaceRoute", "ModifySubnetAttribute"],
+            "ReplaceRoute", "ModifySubnetAttribute",
+            "StopInstances", "StartInstances", "ModifyInstanceAttribute"],
     "elasticloadbalancing": ["RemoveTags", "AddTags"],
     "s3": ["DeleteBucket", "DeleteObject", "DeleteObjectVersion", "AbortMultipartUpload",
            "ListBucketVersions", "PutBucketLogging"],
@@ -46,7 +48,9 @@ EXTRA = {
     "ecr": ["BatchDeleteImage", "DeleteLifecyclePolicy", "PutLifecyclePolicy", "GetLifecyclePolicy"],
     "logs": ["DeleteLogStream"],
     "sqs": ["TagQueue", "UntagQueue", "ListQueueTags", "GetQueueUrl", "GetQueueAttributes", "ListQueues"],
-    "sns": ["TagResource", "UntagResource", "ListTopics", "Unsubscribe"],
+    # GetSubscriptionAttributes: refreshing an email subscription reads it.
+    "sns": ["TagResource", "UntagResource", "ListTopics", "Unsubscribe",
+            "GetSubscriptionAttributes"],
     "events": ["RemoveTargets", "DeleteRule", "ListRules"],
     "cloudwatch": ["DeleteAlarms"],
     "acm": ["DeleteCertificate", "AddTagsToCertificate", "RemoveTagsFromCertificate"],
@@ -60,7 +64,8 @@ EXTRA = {
             "TagPolicy", "UntagPolicy", "ListPolicyTags", "ListAttachedRolePolicies",
             "TagOpenIDConnectProvider", "UntagOpenIDConnectProvider",
             "ListOpenIDConnectProviderTags",
-            "TagInstanceProfile", "UntagInstanceProfile", "ListInstanceProfileTags"],
+            "TagInstanceProfile", "UntagInstanceProfile", "ListInstanceProfileTags",
+            "UpdateOpenIDConnectProviderThumbprint"],
     # data.aws_ssm_parameter resolves the management server AMI.
     "ssm": ["GetParameter", "GetParameters"],
     # The noun matcher cannot reach these: CreateCluster gives "cluster",
@@ -91,6 +96,13 @@ READ_OVERRIDE = {"kms": {"Decrypt"}}
 
 SOURCES = ("EXTRA", "FLAGGED", "IMPLICIT", "RENAME", "READ_OVERRIDE")
 
+# CloudTrail records none of these: tagging is an authorization check on the
+# create or update call. Granted per service, so they reach only what the
+# pipeline already manages. GENERIC_TAG covers a whole service; a name-bearing
+# one (TagRole) is taken only where the pipeline creates that noun.
+GENERIC_TAG = ("TagResource", "UntagResource", "ListTagsForResource", "ListTagsOfResource",
+               "ListTags", "CreateTags", "DeleteTags", "DescribeTags", "AddTags", "RemoveTags")
+
 MAKE = ("Create", "Put", "Add", "Associate", "Attach", "Register", "Allocate", "Authorize",
         "Enable", "Tag", "Run", "Import", "Request", "Initiate", "Set", "Modify", "Update")
 BREAK = ("Delete", "Remove", "Disassociate", "Detach", "Deregister", "Release", "Revoke",
@@ -116,6 +128,16 @@ def noun(name):
     for verb in sorted(MAKE + BREAK, key=len, reverse=True):
         if name.startswith(verb):
             return re.sub(r"s$", "", name[len(verb):].lower())
+    return None
+
+
+def tag_noun(name):
+    """The resource a name-bearing tag action acts on, normalised like noun()."""
+    for pat in (r"(?:Tag|Untag)([A-Za-z]+)", r"List([A-Za-z]+)Tags",
+                r"(?:AddTagsTo|RemoveTagsFrom)([A-Za-z]+)"):
+        m = re.fullmatch(pat, name)
+        if m:
+            return re.sub(r"s$", "", m.group(1).lower())
     return None
 
 
@@ -155,6 +177,10 @@ def derive():
         final[svc] |= {c for c in ref[svc]
                        if (c.startswith(BREAK) or c.startswith(("Update", "Modify")))
                        and noun(c) in made}
+    for svc in services:  # tag actions, which an API call never logs
+        final[svc] |= {a for a in GENERIC_TAG if a in ref[svc]}
+        made = {noun(a) for a in final[svc] if a.startswith(MAKE) and noun(a)}
+        final[svc] |= {c for c in ref[svc] if tag_noun(c) in made}
     for src in (EXTRA, FLAGGED, IMPLICIT):
         for svc, actions in src.items():
             for a in actions:

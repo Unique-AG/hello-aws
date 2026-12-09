@@ -7,7 +7,7 @@ locals {
   # Read-only: IsWrite = false in the AWS service reference.
   pipeline_read_actions = [
     # acm
-    "acm:DescribeCertificate", "acm:ListTagsForCertificate",
+    "acm:DescribeCertificate", "acm:ListTagsForCertificate", "acm:ListTagsForResource",
     # aps
     "aps:DescribeLoggingConfiguration", "aps:DescribeWorkspace", "aps:ListTagsForResource",
     # bedrock
@@ -48,11 +48,11 @@ locals {
     # ecr
     "ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:DescribePullThroughCacheRules",
     "ecr:DescribeRepositories", "ecr:GetAuthorizationToken", "ecr:GetDownloadUrlForLayer",
-    "ecr:GetLifecyclePolicy", "ecr:GetRegistryScanningConfiguration",
+    "ecr:GetLifecyclePolicy", "ecr:GetRegistryScanningConfiguration", "ecr:ListTagsForResource",
     # eks
     "eks:DescribeAccessEntry", "eks:DescribeAddon", "eks:DescribeCluster",
     "eks:DescribeFargateProfile", "eks:DescribeNodegroup", "eks:DescribePodIdentityAssociation",
-    "eks:DescribeUpdate", "eks:ListAssociatedAccessPolicies",
+    "eks:DescribeUpdate", "eks:ListAssociatedAccessPolicies", "eks:ListTagsForResource",
     # elasticache
     "elasticache:DescribeCacheClusters", "elasticache:DescribeCacheParameterGroups",
     "elasticache:DescribeCacheParameters", "elasticache:DescribeCacheSubnetGroups",
@@ -60,7 +60,8 @@ locals {
     # elasticfilesystem
     "elasticfilesystem:DescribeFileSystems", "elasticfilesystem:DescribeLifecycleConfiguration",
     "elasticfilesystem:DescribeMountTargetSecurityGroups",
-    "elasticfilesystem:DescribeMountTargets",
+    "elasticfilesystem:DescribeMountTargets", "elasticfilesystem:DescribeTags",
+    "elasticfilesystem:ListTagsForResource",
     # elasticloadbalancing
     "elasticloadbalancing:DescribeCapacityReservation",
     "elasticloadbalancing:DescribeListenerAttributes", "elasticloadbalancing:DescribeListeners",
@@ -68,6 +69,7 @@ locals {
     "elasticloadbalancing:DescribeLoadBalancers", "elasticloadbalancing:DescribeTags",
     "elasticloadbalancing:DescribeTargetGroupAttributes",
     "elasticloadbalancing:DescribeTargetGroups", "elasticloadbalancing:DescribeTargetHealth",
+    "elasticloadbalancing:ListTagsForResource",
     # events
     "events:DescribeRule", "events:ListRules", "events:ListTagsForResource",
     "events:ListTargetsByRule",
@@ -81,9 +83,10 @@ locals {
     "iam:GetUserPolicy", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfileTags",
     "iam:ListInstanceProfilesForRole", "iam:ListOpenIDConnectProviderTags",
     "iam:ListPolicyTags", "iam:ListPolicyVersions", "iam:ListRolePolicies", "iam:ListRoleTags",
-    "iam:ListUserPolicies", "iam:ListUsers",
+    "iam:ListUserPolicies", "iam:ListUserTags", "iam:ListUsers",
     # inspector2
     "inspector2:BatchGetAccountStatus", "inspector2:ListAccountPermissions",
+    "inspector2:ListTagsForResource",
     # kms
     "kms:Decrypt", "kms:DescribeKey", "kms:GetKeyPolicy", "kms:GetKeyRotationStatus",
     "kms:ListAliases", "kms:ListResourceTags",
@@ -96,7 +99,7 @@ locals {
     "rds:DescribeDBClusters", "rds:DescribeDBInstances", "rds:DescribeDBSubnetGroups",
     "rds:DescribeGlobalClusters", "rds:ListTagsForResource",
     # route53
-    "route53:GetChange", "route53:ListHostedZonesByVPC",
+    "route53:GetChange", "route53:ListHostedZonesByVPC", "route53:ListTagsForResource",
     # s3
     "s3:GetAccelerateConfiguration", "s3:GetBucketAcl", "s3:GetBucketCORS",
     "s3:GetBucketLocation", "s3:GetBucketLogging", "s3:GetBucketObjectLockConfiguration",
@@ -114,11 +117,12 @@ locals {
     "servicequotas:ListRequestedServiceQuotaChangeHistoryByQuota",
     "servicequotas:ListServiceQuotas", "servicequotas:ListTagsForResource",
     # sns
-    "sns:GetTopicAttributes", "sns:ListTagsForResource", "sns:ListTopics",
+    "sns:GetSubscriptionAttributes", "sns:GetTopicAttributes", "sns:ListTagsForResource",
+    "sns:ListTopics",
     # sqs
     "sqs:GetQueueAttributes", "sqs:GetQueueUrl", "sqs:ListQueueTags", "sqs:ListQueues",
     # ssm
-    "ssm:GetParameter", "ssm:GetParameters",
+    "ssm:GetParameter", "ssm:GetParameters", "ssm:ListTagsForResource",
     # sts
     "sts:GetCallerIdentity",
   ]
@@ -127,34 +131,40 @@ locals {
   pipeline_write_actions = [
     # acm
     "acm:AddTagsToCertificate", "acm:DeleteCertificate", "acm:RemoveTagsFromCertificate",
-    "acm:RequestCertificate", "acm:RevokeCertificate", "acm:UpdateCertificate",
+    "acm:RequestCertificate", "acm:RevokeCertificate", "acm:TagResource", "acm:UntagResource",
+    "acm:UpdateCertificate",
     # aps
     "aps:CreateLoggingConfiguration", "aps:CreateWorkspace", "aps:DeleteLoggingConfiguration",
-    "aps:DeleteWorkspace", "aps:UpdateLoggingConfiguration",
+    "aps:DeleteWorkspace", "aps:TagResource", "aps:UntagResource",
+    "aps:UpdateLoggingConfiguration",
     # bedrock
     "bedrock:CreateInferenceProfile", "bedrock:DeleteInferenceProfile",
     "bedrock:DeleteModelInvocationLoggingConfiguration",
-    "bedrock:PutModelInvocationLoggingConfiguration",
+    "bedrock:PutModelInvocationLoggingConfiguration", "bedrock:TagResource",
+    "bedrock:UntagResource",
     # bedrock-agentcore
     "bedrock-agentcore:CreateGateway", "bedrock-agentcore:CreateGatewayTarget",
     "bedrock-agentcore:CreateWorkloadIdentity", "bedrock-agentcore:DeleteGateway",
     "bedrock-agentcore:DeleteGatewayTarget", "bedrock-agentcore:DeleteWorkloadIdentity",
+    "bedrock-agentcore:TagResource", "bedrock-agentcore:UntagResource",
     "bedrock-agentcore:UpdateGateway", "bedrock-agentcore:UpdateGatewayTarget",
     "bedrock-agentcore:UpdateWorkloadIdentity",
     # budgets
-    "budgets:ModifyBudget",
+    "budgets:ModifyBudget", "budgets:TagResource", "budgets:UntagResource",
     # chatbot
     "chatbot:CreateSlackChannelConfiguration", "chatbot:DeleteSlackChannelConfiguration",
     "chatbot:TagResource", "chatbot:UntagResource", "chatbot:UpdateSlackChannelConfiguration",
     # cloudformation
     "cloudformation:CancelResourceRequest", "cloudformation:CreateResource",
-    "cloudformation:DeleteResource", "cloudformation:UntagResource",
-    "cloudformation:UpdateResource",
+    "cloudformation:DeleteResource", "cloudformation:TagResource",
+    "cloudformation:UntagResource", "cloudformation:UpdateResource",
     # cloudfront
     "cloudfront:CreateVpcOrigin", "cloudfront:DeleteResourcePolicy",
-    "cloudfront:DeleteVpcOrigin", "cloudfront:PutResourcePolicy", "cloudfront:UpdateVpcOrigin",
+    "cloudfront:DeleteVpcOrigin", "cloudfront:PutResourcePolicy", "cloudfront:TagResource",
+    "cloudfront:UntagResource", "cloudfront:UpdateVpcOrigin",
     # cloudwatch
     "cloudwatch:DeleteAlarms", "cloudwatch:PutCompositeAlarm", "cloudwatch:PutMetricAlarm",
+    "cloudwatch:TagResource", "cloudwatch:UntagResource",
     # codebuild
     "codebuild:CreateProject", "codebuild:DeleteProject", "codebuild:UpdateProject",
     # ec2
@@ -174,17 +184,17 @@ locals {
     "ec2:DetachInternetGateway", "ec2:DisableEbsEncryptionByDefault", "ec2:DisableImage",
     "ec2:DisassociateAddress", "ec2:DisassociateRouteTable", "ec2:DisassociateVpcCidrBlock",
     "ec2:EnableEbsEncryptionByDefault", "ec2:ImportSnapshot", "ec2:ModifyEbsDefaultKmsKeyId",
-    "ec2:ModifyLaunchTemplate", "ec2:ModifySubnetAttribute",
+    "ec2:ModifyInstanceAttribute", "ec2:ModifyLaunchTemplate", "ec2:ModifySubnetAttribute",
     "ec2:ModifyTransitGatewayVpcAttachment", "ec2:ModifyVpcAttribute", "ec2:ModifyVpcEndpoint",
     "ec2:RegisterImage", "ec2:ReleaseAddress", "ec2:ReplaceRoute",
     "ec2:RevokeSecurityGroupEgress", "ec2:RevokeSecurityGroupIngress", "ec2:RunInstances",
-    "ec2:TerminateInstances",
+    "ec2:StartInstances", "ec2:StopInstances", "ec2:TerminateInstances",
     # ecr
     "ecr:BatchDeleteImage", "ecr:CompleteLayerUpload", "ecr:CreatePullThroughCacheRule",
     "ecr:CreateRepository", "ecr:DeleteLifecyclePolicy", "ecr:DeletePullThroughCacheRule",
     "ecr:DeleteRepository", "ecr:InitiateLayerUpload", "ecr:PutImage", "ecr:PutLifecyclePolicy",
-    "ecr:PutRegistryScanningConfiguration", "ecr:UpdatePullThroughCacheRule",
-    "ecr:UploadLayerPart",
+    "ecr:PutRegistryScanningConfiguration", "ecr:TagResource", "ecr:UntagResource",
+    "ecr:UpdatePullThroughCacheRule", "ecr:UploadLayerPart",
     # eks
     "eks:AssociateAccessPolicy", "eks:CreateAccessEntry", "eks:CreateAddon",
     "eks:CreateCluster", "eks:CreateFargateProfile", "eks:CreateNodegroup",
@@ -203,7 +213,8 @@ locals {
     "elasticache:ModifyReplicationGroup",
     # elasticfilesystem
     "elasticfilesystem:CreateFileSystem", "elasticfilesystem:CreateMountTarget",
-    "elasticfilesystem:DeleteFileSystem", "elasticfilesystem:DeleteMountTarget",
+    "elasticfilesystem:CreateTags", "elasticfilesystem:DeleteFileSystem",
+    "elasticfilesystem:DeleteMountTarget", "elasticfilesystem:DeleteTags",
     "elasticfilesystem:TagResource", "elasticfilesystem:UntagResource",
     "elasticfilesystem:UpdateFileSystem",
     # elasticloadbalancing
@@ -214,10 +225,11 @@ locals {
     "elasticloadbalancing:ModifyListener", "elasticloadbalancing:ModifyLoadBalancerAttributes",
     "elasticloadbalancing:ModifyTargetGroup",
     "elasticloadbalancing:ModifyTargetGroupAttributes", "elasticloadbalancing:RegisterTargets",
-    "elasticloadbalancing:RemoveTags",
+    "elasticloadbalancing:RemoveTags", "elasticloadbalancing:TagResource",
+    "elasticloadbalancing:UntagResource",
     # events
     "events:DeleteRule", "events:DisableRule", "events:PutRule", "events:PutTargets",
-    "events:RemoveTargets",
+    "events:RemoveTargets", "events:TagResource", "events:UntagResource",
     # grafana
     "grafana:AssociateLicense", "grafana:CreateWorkspace", "grafana:DeleteWorkspace",
     "grafana:DisassociateLicense", "grafana:TagResource", "grafana:UntagResource",
@@ -235,9 +247,11 @@ locals {
     "iam:TagOpenIDConnectProvider", "iam:TagPolicy", "iam:TagRole", "iam:TagUser",
     "iam:UntagInstanceProfile", "iam:UntagOpenIDConnectProvider", "iam:UntagPolicy",
     "iam:UntagRole", "iam:UntagUser", "iam:UpdateAssumeRolePolicy",
-    "iam:UpdateOpenIDConnectProvider", "iam:UpdateRole", "iam:UpdateUser",
+    "iam:UpdateOpenIDConnectProvider", "iam:UpdateOpenIDConnectProviderThumbprint",
+    "iam:UpdateRole", "iam:UpdateUser",
     # inspector2
-    "inspector2:Disable", "inspector2:Enable",
+    "inspector2:Disable", "inspector2:Enable", "inspector2:TagResource",
+    "inspector2:UntagResource",
     # kms
     "kms:CancelKeyDeletion", "kms:CreateAlias", "kms:CreateGrant", "kms:CreateKey",
     "kms:DeleteAlias", "kms:DisableKey", "kms:DisableKeyRotation", "kms:EnableKeyRotation",
@@ -248,10 +262,11 @@ locals {
     "logs:AssociateKmsKey", "logs:CreateLogGroup", "logs:DeleteLogGroup",
     "logs:DeleteLogStream", "logs:DeleteResourcePolicy", "logs:DeleteRetentionPolicy",
     "logs:DisassociateKmsKey", "logs:PutResourcePolicy", "logs:PutRetentionPolicy",
-    "logs:TagResource", "logs:UntagLogGroup", "logs:UntagResource",
+    "logs:TagLogGroup", "logs:TagResource", "logs:UntagLogGroup", "logs:UntagResource",
     # ram
     "ram:AssociateResourceShare", "ram:CreateResourceShare", "ram:DeleteResourceShare",
-    "ram:DisassociateResourceShare", "ram:UpdateResourceShare",
+    "ram:DisassociateResourceShare", "ram:TagResource", "ram:UntagResource",
+    "ram:UpdateResourceShare",
     # rds
     "rds:AddTagsToResource", "rds:CreateDBCluster", "rds:CreateDBClusterParameterGroup",
     "rds:CreateDBInstance", "rds:CreateDBSubnetGroup", "rds:DeleteDBCluster",
@@ -271,7 +286,8 @@ locals {
     "secretsmanager:PutSecretValue", "secretsmanager:RestoreSecret",
     "secretsmanager:TagResource", "secretsmanager:UntagResource", "secretsmanager:UpdateSecret",
     # servicequotas
-    "servicequotas:RequestServiceQuotaIncrease",
+    "servicequotas:RequestServiceQuotaIncrease", "servicequotas:TagResource",
+    "servicequotas:UntagResource",
     # sns
     "sns:CreateTopic", "sns:DeleteTopic", "sns:SetTopicAttributes", "sns:TagResource",
     "sns:Unsubscribe", "sns:UntagResource",
