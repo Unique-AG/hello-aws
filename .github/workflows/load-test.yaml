@@ -1,0 +1,279 @@
+# Load test for a release candidate (AWS-RES-20). Drives the chat scenario at a
+# fixed arrival rate against the non-production installation and publishes the
+# evidence release.yaml gates on. See docs/load-testing.md.
+name: "e2e · Load test"
+
+permissions:
+  contents: read
+  id-token: write
+
+# The same tenant and test user as the smoke and watchdog suites: two suites at
+# once would race each other's chats, and a competing suite also distorts the
+# very latency this one measures.
+concurrency:
+  group: e2e-aws-suite
+  cancel-in-progress: false
+  queue: max
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_candidate:
+        description: "Release candidate this run tests (YYYY.WW.P), for the evidence"
+        required: false
+        type: string
+      release_tag:
+        description: "Attest an existing release tag's commit instead of this ref. Run this workflow from main; a tag ref cannot authenticate."
+        required: false
+        type: string
+      rate_per_minute:
+        description: "Questions per minute to drive (default: the documented baseline)"
+        required: false
+        type: string
+      duration:
+        description: "How long to drive, as a k6 duration (e.g. 10m)"
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      release_candidate:
+        required: false
+        type: string
+      release_tag:
+        required: false
+        type: string
+      rate_per_minute:
+        required: false
+        type: string
+      duration:
+        required: false
+        type: string
+  # Sent by the monorepo's release workflow when a release is cut, so the
+  # candidate is load-tested without anyone remembering to start it.
+  repository_dispatch:
+    types: [monorepo-release]
+
+jobs:
+  load:
+    name: 📈 Chat load test
+    runs-on: ubuntu-latest
+    # Covers the readiness wait, the driven window and its graceful stop.
+    timeout-minutes: 60
+    env:
+      CI: "true"
+      TEST_ENV: AWS
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      E2E_SECRET_ID: manual-e2e-aws-credentials
+      # Precedence: explicit input, then the dispatch payload, then the
+      # documented baseline. Keep the defaults in step with docs/load-testing.md.
+      LOAD_RATE_PER_MINUTE: ${{ inputs.rate_per_minute || github.event.client_payload.rate_per_minute || '6' }}
+      LOAD_DURATION: ${{ inputs.duration || github.event.client_payload.duration || '10m' }}
+      RELEASE_CANDIDATE: ${{ inputs.release_candidate || github.event.client_payload.release_candidate || '' }}
+      RELEASE_TAG: ${{ inputs.release_tag || github.event.client_payload.release_tag || '' }}
+      LOAD_ASSISTANT_ID: ${{ vars.LOAD_ASSISTANT_ID || '' }}
+      # Where this deployment's targets come from, recorded in the evidence
+      # so a reader a year later can check them against their source.
+      LOAD_TARGETS_SOURCE: ${{ vars.LOAD_TARGETS_SOURCE || '' }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Resolve the commit this run attests
+        # A tag ref cannot assume the AWS role -- the trust policy lists only
+        # main and the deploy branch -- so a tag is named, not checked out.
+        run: |
+          set -euo pipefail
+          if [[ -z "${RELEASE_TAG}" ]]; then
+            echo "LOAD_TARGET=${GITHUB_SHA}" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          if [[ ! "${RELEASE_TAG}" =~ ^20[0-9]{2}\.[0-9]{1,2}\.[0-9]+(-aws\.[0-9]+)?$ ]]; then
+            echo "::error::'${RELEASE_TAG}' is not a release version (YYYY.WW.P[-aws.N])."
+            exit 1
+          fi
+          git fetch --quiet --depth 1 origin "refs/tags/${RELEASE_TAG}" || {
+            echo "::error::No tag ${RELEASE_TAG} on this repository."
+            exit 1
+          }
+          target=$(git rev-parse "FETCH_HEAD^{commit}")
+          echo "Attesting ${RELEASE_TAG} (${target}) rather than ${GITHUB_SHA}."
+          echo "LOAD_TARGET=${target}" >> "$GITHUB_ENV"
+
+      - name: Record the deploy revision this run drives
+        # Read before and after: a push to the deploy branch mid-run would mean
+        # the numbers no longer describe one cluster state.
+        run: |
+          set -euo pipefail
+          sha=$(git ls-remote origin refs/heads/deploy/sbx | cut -f1)
+          # An empty read would record deploy_start="", which no later SHA can
+          # equal — the run would cost a full load before the gate rejected it.
+          if [[ -z "$sha" ]]; then
+            echo "::error::deploy/sbx could not be read, so this run cannot say which revision it drove."
+            exit 1
+          fi
+          echo "DEPLOY_SHA_START=${sha}" >> "$GITHUB_ENV"
+
+      # Pinning the action does not pin k6: k6-version has no default, so an
+      # unset one installs whatever is latest on the day the gate runs.
+      - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
+        with:
+          k6-version: '2.4.0'
+
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Load credentials from Secrets Manager
+        # Same secret and the same masking as the smoke suite; the AWS role is
+        # dropped as soon as the secret has been read.
+        run: |
+          set -euo pipefail
+          secret="$(aws secretsmanager get-secret-value \
+            --secret-id "$E2E_SECRET_ID" --query SecretString --output text)"
+          while IFS= read -r k; do
+            v="$(printf '%s' "$secret" | jq -r --arg k "$k" '.[$k]')"
+            printf '::add-mask::%s\n' "$v"
+            printf '%s=%s\n' "$k" "$v" >> "$GITHUB_ENV"
+          done < <(printf '%s' "$secret" | jq -r 'keys[]')
+          for n in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; do
+            printf '%s=\n' "$n" >> "$GITHUB_ENV"
+          done
+
+      - name: Wait for the front door to hold steady
+        # Measuring latency through a rollout measures the rollout. Reuse the
+        # smoke suite's readiness gate so both start from a settled cluster.
+        env:
+          READY_BUDGET_SECONDS: "600"
+          READY_INTERVAL_SECONDS: "10"
+          READY_CONSECUTIVE: "3"
+          READY_REQUEST_TIMEOUT: "15"
+        run: |
+          set -uo pipefail
+          blank() { [ -z "$(printf '%s' "${1:-}" | tr -d '[:space:]')" ]; }
+
+          app="${CHAT_APP_URL:-}";      blank "$app"   && app=""
+          idp="${ZITADEL_DOMAIN:-}";    blank "$idp"   && idp=""
+          base="${BASE_DOMAIN:-}";      blank "$base"  && base=""
+          ident="${IDENTITY_DOMAIN:-}"; blank "$ident" && ident=""
+
+          [ -z "$app" ] && [ -n "$base" ] && app="https://${base}/chat"
+          if [ -z "$idp" ]; then
+            [ -z "$ident" ] && [ -n "$base" ] && ident="id.${base}"
+            [ -n "$ident" ] && idp="https://${ident}"
+          fi
+
+          if [ -z "$app" ] || [ -z "$idp" ]; then
+            echo "::error::No app or identity URL to poll. The suite credentials must set BASE_DOMAIN, or the explicit CHAT_APP_URL and ZITADEL_DOMAIN."
+            exit 1
+          fi
+
+          deadline=$(( $(date +%s) + READY_BUDGET_SECONDS ))
+          streak=0
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            ok=1
+            for pair in "app:$app" "identity:$idp"; do
+              name="${pair%%:*}"
+              url="${pair#*:}"
+              left=$(( deadline - $(date +%s) ))
+              [ "$left" -lt 1 ] && left=1
+              t=$(( left < READY_REQUEST_TIMEOUT ? left : READY_REQUEST_TIMEOUT ))
+              # Actions runs this under errexit, which set -uo does not clear:
+              # a bare assignment would exit here instead of retrying.
+              rc=0
+              code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time "$t" "$url" 2>/dev/null) || rc=$?
+              if [ "$rc" -ne 0 ]; then
+                echo "$name: curl exited $rc after ${t}s (last status ${code:-none})"
+                ok=0
+              else
+                case "$code" in
+                  2*|3*) ;;
+                  *) echo "$name: answered $code"; ok=0 ;;
+                esac
+              fi
+            done
+            if [ "$ok" -eq 1 ]; then
+              streak=$(( streak + 1 ))
+              if [ "$streak" -ge "$READY_CONSECUTIVE" ]; then
+                echo "Both endpoints served $streak checks in a row. Starting the load test."
+                exit 0
+              fi
+            else
+              [ "$streak" -gt 0 ] && echo "Streak of $streak broken."
+              streak=0
+            fi
+            left=$(( deadline - $(date +%s) ))
+            [ "$left" -le 0 ] && break
+            s=$(( left < READY_INTERVAL_SECONDS ? left : READY_INTERVAL_SECONDS ))
+            sleep "$s"
+          done
+          echo "::error::The deployment did not serve ${READY_CONSECUTIVE} consecutive checks within ${READY_BUDGET_SECONDS}s. This is a reachability failure, not a slow deployment."
+          exit 1
+
+      - name: Drive the chat scenario
+        # k6 exits non-zero when a threshold is breached. The evidence is built
+        # either way, so a FAIL is recorded rather than lost with the job.
+        continue-on-error: true
+        working-directory: e2e
+        run: k6 run load/chat.js
+
+      - name: Publish load evidence
+        # Numbers only. Artifacts are public on this repository, so no answer
+        # text and no request body ever reaches the file.
+        if: ${{ !cancelled() }}
+        working-directory: e2e
+        run: |
+          set -euo pipefail
+          if [[ ! -f load-summary.json ]]; then
+            echo "::error::k6 produced no summary; there is nothing to attest."
+            exit 1
+          fi
+          # One fetch gives both the revision and the objects, so the pins below
+          # cannot describe a different commit than the one recorded.
+          git fetch --depth 1 --quiet origin refs/heads/deploy/sbx
+          deploy_end=$(git rev-parse FETCH_HEAD)
+          tree=$(mktemp -d)
+          # -C the workspace: this step runs in e2e, and a git pathspec is
+          # resolved against the current directory, not the repository root.
+          git -C "$GITHUB_WORKSPACE" archive "$deploy_end" 06-applications 2>/dev/null | tar -x -C "$tree" || {
+            echo "::error::Could not read 06-applications at deploy/sbx ${deploy_end}."
+            exit 1
+          }
+          # The versions the branch the cluster syncs from declares, so the
+          # evidence says which release was under load without re-deriving it.
+          pins=$(find "$tree"/06-applications/*/apps -name '*.yaml' -print0 \
+            | xargs -0 yq -N -r '
+                (((.spec.sources // []) + [.spec.source]) | .[] | select(. != null)
+                  | .helm.valuesObject.image.tag // "", .targetRevision // "")
+                | tostring | select(test("^20[0-9]{2}\\.[0-9]+\\.[0-9]+$"))' \
+            | sort -u | jq -R . | jq -sc .)
+          jq -n \
+            --arg target "$LOAD_TARGET" \
+            --arg candidate "${RELEASE_CANDIDATE}" \
+            --arg deploy_start "$DEPLOY_SHA_START" \
+            --arg deploy_end "$deploy_end" \
+            --argjson deploy_pins "$pins" \
+            --argjson load "$(cat load-summary.json)" \
+            '{target: $target, release_candidate: $candidate,
+              deploy_start: $deploy_start, deploy_end: $deploy_end,
+              deploy_pins: $deploy_pins} + $load' \
+            | tee validation.json
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: load-validation
+          path: e2e/validation.json
+          retention-days: 90
+
+      - name: Fail the run if the load test did not pass
+        # After the upload: the evidence for a FAIL is the point of the run.
+        if: ${{ !cancelled() }}
+        working-directory: e2e
+        run: |
+          set -euo pipefail
+          verdict=$(jq -r '.verdict' validation.json)
+          jq -c '{verdict, measured, load}' validation.json >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$verdict" != "PASS" ]]; then
+            echo "::error::Chat load test ${verdict}: it did not meet the targets in docs/load-testing.md."
+            exit 1
+          fi

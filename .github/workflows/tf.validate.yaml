@@ -50,7 +50,9 @@ jobs:
       - name: fmt
         run: terraform -chdir=${{ matrix.dir }}/terraform fmt -check -recursive
       - name: init
-        run: terraform -chdir=${{ matrix.dir }}/terraform init -backend=false
+        # readonly so a change that would move a provider fails here instead of
+        # relocking in the runner; the apply paths keep the default.
+        run: terraform -chdir=${{ matrix.dir }}/terraform init -backend=false -lockfile=readonly
       - name: validate
         run: terraform -chdir=${{ matrix.dir }}/terraform validate -no-color
       - name: tflint
@@ -84,8 +86,19 @@ jobs:
       # which predates the split S3 resource pattern (separate versioning /
       # encryption / logging resources). Install checkov 3.x directly so rules
       # match docs/security-baseline.md.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # The lock's hashes resolve against this interpreter; moving it is a
+          # deliberate act that regenerates scripts/checkov-requirements.txt.
+          python-version: '3.14'
       - name: Install checkov
-        run: pipx install checkov==3.3.29
+        # --require-hashes pins and verifies every transitive dependency, so a
+        # compromised release cannot enter the scan between runs.
+        run: |
+          python -m venv "${RUNNER_TEMP}/checkov"
+          "${RUNNER_TEMP}/checkov/bin/pip" install --disable-pip-version-check \
+            --require-hashes -r scripts/checkov-requirements.txt
+          echo "${RUNNER_TEMP}/checkov/bin" >> "${GITHUB_PATH}"
       - name: checkov
         # Same variable files as trivy: a count = 0 resource is not evaluated,
         # so without these the conditional half of each layer goes unscanned.

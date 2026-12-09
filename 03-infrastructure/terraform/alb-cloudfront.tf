@@ -80,28 +80,30 @@ resource "aws_security_group_rule" "alb_cloudfront_https_ingress" {
 # CloudFront VPC Origin uses HTTPS to connect to the ALB
 # The CloudFront managed prefix list contains many IP ranges that exceed the 60 rules limit
 
+# The only thing this ALB talks to is the ingress NLB, and that NLB carries a
+# security group, so the rule can name it instead of every address in the VPC.
 resource "aws_security_group_rule" "alb_cloudfront_https_egress" {
   count = var.enable_ingress_nlb ? 1 : 0
 
-  type              = "egress"
-  description       = "Allow HTTPS outbound to Ingress NLB"
-  from_port         = 443
-  to_port           = 443
-  protocol          = "tcp"
-  cidr_blocks       = [aws_vpc.main.cidr_block]
-  security_group_id = aws_security_group.alb_cloudfront[0].id
+  type                     = "egress"
+  description              = "Allow HTTPS outbound to Ingress NLB"
+  from_port                = 443
+  to_port                  = 443
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.ingress_nlb[0].id
+  security_group_id        = aws_security_group.alb_cloudfront[0].id
 }
 
 resource "aws_security_group_rule" "alb_cloudfront_http_egress" {
   count = var.enable_ingress_nlb ? 1 : 0
 
-  type              = "egress"
-  description       = "Allow HTTP outbound to Ingress NLB"
-  from_port         = 80
-  to_port           = 80
-  protocol          = "tcp"
-  cidr_blocks       = [aws_vpc.main.cidr_block]
-  security_group_id = aws_security_group.alb_cloudfront[0].id
+  type                     = "egress"
+  description              = "Allow HTTP outbound to Ingress NLB"
+  from_port                = 80
+  to_port                  = 80
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.ingress_nlb[0].id
+  security_group_id        = aws_security_group.alb_cloudfront[0].id
 }
 
 # Internal ALB for CloudFront VPC Origin
@@ -129,7 +131,7 @@ resource "aws_lb" "cloudfront" {
 # Target Group for Ingress NLB
 # ALB forwards traffic to this target group, which points to the Ingress NLB IPs
 # Note: ALB target groups cannot directly forward to NLB DNS names
-# We use target_type = "ip" and resolve the NLB DNS to IP addresses
+# We use target_type = "ip", with the addresses read from the NLB's ENIs
 # Traffic: CloudFront (HTTPS) → ALB (TLS terminated) → Ingress NLB (TCP:443) → ingress controller (TLS)
 resource "aws_lb_target_group" "ingress_nlb" {
   count = var.enable_ingress_nlb ? 1 : 0
@@ -247,5 +249,8 @@ resource "aws_lb_listener" "cloudfront_https" {
     target_group_arn = aws_lb_target_group.ingress_nlb[0].arn
   }
 
-  depends_on = [aws_lb.cloudfront, aws_lb_target_group.ingress_nlb, aws_acm_certificate.internal_alb]
+  # The attachment, not just the group: the listener must not switch to the
+  # replacement target group before its targets are registered.
+  depends_on = [aws_lb.cloudfront, aws_lb_target_group.ingress_nlb,
+  aws_lb_target_group_attachment.ingress_nlb, aws_acm_certificate.internal_alb]
 }

@@ -194,13 +194,16 @@ resource "aws_s3_bucket_policy" "terraform_state" {
         Sid    = "AllowTerraformAccess"
         Effect = "Allow"
         Principal = {
-          # distinct, not just compact: in CI the caller IS the GitHub Actions
-          # role, so the two entries are identical, AWS stores one string, and
-          # the next plan diffs a two-element list against it, for ever.
-          AWS = distinct(compact([
-            data.aws_iam_session_context.current.issuer_arn,
-            var.use_oidc && var.github_repository != "" ? aws_iam_role.github_actions[0].arn : ""
-          ]))
+          # The CI roles come first in a fixed order and the caller last, so
+          # distinct() yields the same list whichever of them is planning.
+          # Ordering on the caller instead makes every drift run diff for ever.
+          AWS = distinct(compact(concat(
+            [
+              var.use_oidc && var.github_repository != "" ? aws_iam_role.github_actions[0].arn : "",
+              var.use_oidc && var.github_repository != "" ? aws_iam_role.github_actions_plan[0].arn : "",
+            ],
+            [data.aws_iam_session_context.current.issuer_arn],
+          )))
         }
         Action = [
           "s3:GetObject",

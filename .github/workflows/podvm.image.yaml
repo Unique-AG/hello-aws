@@ -113,7 +113,9 @@ jobs:
           OUT_DIR: ${{ runner.temp }}/podvm-build
         run: |
           set -euo pipefail
-          ./05-compute/scripts/scan-podvm-raw.sh --image "$(ls "$OUT_DIR"/*.raw)"
+          ./05-compute/scripts/scan-podvm-raw.sh \
+            --image "$(ls "$OUT_DIR"/*.raw)" \
+            --sbom "$OUT_DIR/podvm.cdx.json"
 
       # Upstream publishes no attestation for the pod VM artifact, so the image
       # this workflow produced gets one of its own.
@@ -121,6 +123,14 @@ jobs:
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: ${{ runner.temp }}/podvm-build/*.raw
+
+      # The provenance above says how the image was built; this says what ended
+      # up in it. Read 05-compute/README.md before trusting its coverage.
+      - name: Attest what is in the image
+        uses: actions/attest-sbom@bd218ad0dbcb3e146bd073d1d9c6d78e08aa8a0b # v2.4.0
+        with:
+          subject-path: ${{ runner.temp }}/podvm-build/*.raw
+          sbom-path: ${{ runner.temp }}/podvm-build/podvm.cdx.json
 
       # --skip-scan is the AMI-level `trivy vm` pass, which cannot read this
       # image; it was scanned as a filesystem above.
@@ -137,4 +147,14 @@ jobs:
         with:
           name: podvm-provenance
           path: ${{ runner.temp }}/podvm-build/*.provenance
+          if-no-files-found: warn
+
+      # Written before the scan decides pass or fail, so a run that stops on a
+      # finding still leaves the inventory the triage needs.
+      - name: Keep the SBOM
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: podvm-sbom
+          path: ${{ runner.temp }}/podvm-build/podvm.cdx.json
           if-no-files-found: warn

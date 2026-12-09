@@ -2,6 +2,8 @@
 watchGlobally: true
 reloader:
   deployment:
+    # CA 9.4.
+    priorityClassName: unique-platform
     image:
       name: ghcr.io/stakater/reloader
       tag: v1.4.2

@@ -9,6 +9,9 @@ spec:
         releaseName: qdrant
         valuesObject:
           replicaCount: 1
+          # CA 9.4. The vector store is the product's data, not the cluster's
+          # machinery, so it ranks with the services that read it.
+          priorityClassName: unique-product
           image:
             # Mirrored: Qdrant publishes only to Docker Hub.
             repository: 217381566492.dkr.ecr.us-east-1.amazonaws.com/mirror/qdrant/qdrant

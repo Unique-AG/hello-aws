@@ -140,7 +140,10 @@ Before deploying any layer, ensure you have:
 
 1. **AWS Account**: Access to an AWS account with appropriate permissions
 2. **AWS CLI**: Configured with credentials or IAM role (version 2.x recommended)
-3. **Terraform**: Version >= 1.5.0
+3. **Terraform**: Version >= 1.11.0. Each layer declares its own floor in
+   `versions.tf` — `>= 1.10.0` for most, `>= 1.11.0` for `04-data-and-ai` — so
+   1.11.0 is the lowest version that initialises every layer. CI validates
+   with 1.14.0; see [Tool versions the checks use](#tool-versions-the-checks-use).
 4. **Git**: For cloning the repository
 5. **Session Manager Plugin**: For accessing EC2 instances via SSM (optional, for infrastructure layer)
 6. **Unique AI ACR Credentials**: Access to the Unique container registry (Azure ACR) for pulling application images. Contact [Unique AI](https://unique.ch) to obtain your registry credentials.
@@ -450,7 +453,38 @@ This repository includes a [gitleaks](https://github.com/gitleaks/gitleaks) conf
 ./scripts/scan-secrets.sh --commit --commit-hash abc123
 ```
 
-**Installation**: `brew install gitleaks`
+**Installation**: `brew install gitleaks`. CI pins 8.30.0 and the scan is
+version-sensitive; see [Tool versions the checks use](#tool-versions-the-checks-use).
+
+### Tool versions the checks use
+
+Every version is declared in `.github/workflows`, which is the only copy —
+there is no separate manifest to keep in step. Install these to get the same
+results CI gets:
+
+| tool | pinned version | declared in |
+| --- | --- | --- |
+| terraform | 1.14.0 | `tf.validate.yaml` (`terraform_version`) |
+| tflint | v0.62.1 | `tf.validate.yaml` (`tflint_version`) |
+| trivy | v0.74.0 | `tf.validate.yaml` |
+| checkov | 3.3.29 | `tf.validate.yaml` |
+| helm | v4.3.2 | `charts.validate.yaml` |
+| kubeconform | v0.8.0 | `charts.validate.yaml` (`KUBECONFORM_VERSION`) |
+| gitleaks | 8.30.0 | `secret.scan.yaml` (`GITLEAKS_VERSION`) |
+| shellcheck | v0.11.0 | `shell.validate.yaml` (`SHELLCHECK_VERSION`) |
+
+trivy and checkov report different findings between versions, so an unpinned
+install of either can pass locally and fail the same layer in CI. The helm pin
+matters for a different reason: it has to be the version that produced the
+golden chart renders, or the comparison fails on formatting alone.
+
+`scripts/validate.sh` checks one layer with whatever is on `PATH` and skips
+the tools that are missing, so a clean run there is weaker evidence than CI.
+Where it cannot find trivy or checkov it names the pinned version in its
+install tip.
+
+`scripts/check-docs-drift.py` compares every row of the table above against
+the workflow that declares it, so the table cannot quietly go stale.
 
 ### Git Hooks
 

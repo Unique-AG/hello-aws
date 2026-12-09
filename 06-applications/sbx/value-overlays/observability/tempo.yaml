@@ -34,3 +34,6 @@ persistence:
   enabled: true
   storageClassName: gp3
   size: 10Gi
+
+# CA 9.4.
+priorityClassName: unique-platform

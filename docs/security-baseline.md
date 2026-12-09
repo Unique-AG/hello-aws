@@ -19,7 +19,7 @@ are inline `#checkov:skip=` comments on the resource. Both point back here for r
 | CKV_AWS_109 | `aws_kms_key.terraform_state` | KMS key policy grants root account permissions management to prevent lockout — required for key administration |
 | CKV_AWS_111 | `aws_kms_key.terraform_state` | KMS key policy grants root account write access to manage key lifecycle — required for key administration |
 | CKV_AWS_356 | `aws_kms_key.terraform_state` | KMS key policy uses `Resource: *` which is self-referential (refers to the key itself, not all resources) |
-| CKV_AWS_107, CKV_AWS_108, CKV_AWS_109, CKV_AWS_110, CKV_AWS_111, CKV_AWS_356 | `aws_iam_policy_document.github_actions_deploy` | This is the role CI assumes to apply every layer, so it necessarily carries IAM, KMS and S3 write breadth: a role that can create the roles and keys the landing zone needs cannot be scoped away from permissions management or privilege escalation without ceasing to do its job. Surfaced only once the gate began scanning `use_oidc`-gated resources. **Compensating controls:** assumable solely via GitHub OIDC restricted to this repository, no long-lived credentials, and every apply runs from a reviewed, merged commit. **Remediation:** split into per-layer roles so a compromised workflow cannot reach the whole account. |
+| CKV_AWS_107, CKV_AWS_108, CKV_AWS_109, CKV_AWS_110, CKV_AWS_111, CKV_AWS_356 | `aws_iam_policy_document.pipeline_read`, `aws_iam_policy_document.pipeline_write` | The role CI assumes to apply every layer. Its actions are now named rather than service wildcards, but the checks still fire: the write set necessarily includes permissions management, and both statements use `Resource: "*"` because the role creates the roles, keys and buckets it then manages, so no ARN exists to name at plan time. Surfaced only once the gate began scanning `use_oidc`-gated resources. **Compensating controls:** assumable solely via GitHub OIDC, and only for a push to `main` or the deploy branch of this repository — there is no `pull_request` subject, which is what makes "every apply runs from a reviewed, merged commit" true rather than intended. No long-lived credentials. A separate read-only plan role holds the read set and is never attached the writes. **Remediation:** resource-level scoping where AWS supports it, starting with `iam:PassRole`; then per-layer roles, so a compromised workflow cannot reach the whole account. |
 | CKV_AWS_144 | `aws_s3_bucket.terraform_state`, `aws_s3_bucket.access_logs` | Cross-region replication intentionally not enabled. The landing zone is single-region by design (one AWS region per workload account) — terraform state lives in the same region as the resources it manages, and access logs trace activity in the same region. CRR would double storage cost and add a second-region IAM/KMS surface without giving Terraform a usable failover (state file conflicts during a region-loss recovery would block apply anyway). DR posture for state is point-in-time restore via S3 versioning + KMS-encrypted snapshots, not active-active. **Re-evaluate if multi-region becomes a requirement.** |
 | CKV2_AWS_62 | `aws_s3_bucket.terraform_state`, `aws_s3_bucket.access_logs` | S3 Event Notifications intentionally not configured. Both buckets are write-many/read-rarely storage destinations: terraform state is read by `terraform init/plan/apply` only, and access logs are written by S3 itself. Neither has a downstream event consumer (no Lambda, SQS, SNS, EventBridge wiring would trigger meaningful work on object events). Adding notifications would surface `ConfigurationNotFound` warnings and incur API/event costs without observable signal. CloudTrail data events provide audit-grade visibility if needed. |
 
@@ -58,14 +58,14 @@ are inline `#checkov:skip=` comments on the resource. Both point back here for r
 |---|---|---|
 | CKV_AWS_162 | `aws_rds_cluster.postgres` | Zitadel uses password-based auth managed via AWS Secrets Manager (`manage_master_user_password`); Zitadel's Go database driver (`internal/database/postgres/pg.go`) hardcodes username/password auth with no extensibility point for IAM token-based auth |
 | CKV_AWS_118 | `aws_rds_cluster_instance.postgres` | Enhanced monitoring deferred — requires a dedicated IAM role (trivial to create). CloudWatch metrics and Performance Insights provide baseline observability; Enhanced Monitoring adds OS-level metrics (process CPU, memory, disk I/O). **Remediation: add IAM role + `monitoring_interval` before production.** |
-| CKV_AWS_31 | `aws_elasticache_replication_group.redis` | No AUTH token — risk accepted. Compensating controls: VPC isolation (isolated subnets), security group restricts to VPC CIDR, TLS enabled, KMS at-rest encryption. Residual risk: any VPC-internal process can execute Redis commands without authentication. **Remediation: evaluate RBAC or IAM auth for defense-in-depth before production.** |
+| CKV_AWS_31 | `aws_elasticache_replication_group.redis` | No AUTH token — risk accepted. Compensating controls: VPC isolation (isolated subnets), security group admits 6380 only from the workload group every node and pod ENI carries (`workload_security_group_id`, exported by 03), TLS enabled, KMS at-rest encryption. Residual risk: any process on a cluster node can execute Redis commands without authentication. **Remediation: evaluate RBAC or IAM auth for defense-in-depth before production.** |
 | CKV_AWS_273 | `aws_iam_user.s3_access` | Chat service `S3BucketStrategy` (Node.js `@unique-ag/chat`) uses a non-standard S3 client requiring explicit access keys; AWS SDK default credential chain (IRSA/Pod Identity) not supported by this client. Compensating controls: keys stored in Secrets Manager with KMS encryption, IAM policy scoped to specific S3 buckets and KMS key. **Technical debt: evaluate migrating to an AWS SDK-compatible client to enable Pod Identity.** |
 | CKV_AWS_18 | `aws_s3_bucket.observability`, `aws_s3_bucket.application_data`, `aws_s3_bucket.ai_data` | Per-bucket S3 access logging would create a per-bucket access-logs companion (each itself failing CKV_AWS_18 → chicken-egg). Audit signal is provided by **CloudTrail S3 data events** at the org level, which captures object-level read/write API calls with caller identity, source IP, and request parameters — strictly more useful than S3 access logs for security investigation. **Remediation prerequisite:** confirm CloudTrail data events are enabled at the org (CloudTrail trail with `data_resource = "AWS::S3::Object"` or equivalent management trail). |
 | CKV_AWS_144 | `aws_s3_bucket.observability`, `aws_s3_bucket.application_data`, `aws_s3_bucket.ai_data` | Same as 01-bootstrap rationale — single-region landing zone by design. Each workload account is provisioned in one AWS region; CRR would double storage cost and add second-region IAM/KMS surface for marginal DR value. State, observability data, and application data are reproducible from primary sources (logs/metrics from the running cluster, application data from RDS PITR + EBS snapshots) under a region-loss recovery scenario. **Re-evaluate if multi-region becomes a requirement.** |
 | CKV2_AWS_5 | `aws_security_group.grafana` | Conditionally created (`count = var.enable_managed_grafana ? 1 : 0`); attached to the AWS Managed Grafana workspace (`aws_grafana_workspace.main[0]`) via `vpc_configuration.security_group_ids` when active. Same false-positive pattern as 03-infrastructure conditional SGs. |
 | CKV2_AWS_8 | `aws_rds_cluster.postgres` | Aurora cluster uses the managed RDS automated snapshot system (`backup_retention_period`, `preferred_backup_window`) plus `final_snapshot_identifier` on destroy. AWS Backup overlay would duplicate snapshots into a separate Backup Vault — useful for cross-account/cross-region backup centralization, but the landing zone is single-account and (per CKV_AWS_144 rationale) single-region. AWS Backup adds a second IAM/KMS surface and ~2× storage cost for snapshots that already exist in the RDS snapshot store. **Re-evaluate** when org centralizes backups via AWS Organizations + AWS Backup vaults. |
 | CKV2_AWS_27 | `aws_rds_cluster.postgres` | Postgres query logging (`log_statement = all` or `pgaudit`) generates substantial CloudWatch Logs volume (approx. 1 line per statement × hundreds of QPS) at meaningful cost. Audit needs are met by CloudTrail RDS data events (cluster-level admin actions) + Performance Insights (slow queries, top queries by latency/wait). Statement-level logging is appropriate for compliance audits (PCI-DSS, HIPAA) but not as a default. **Remediation:** if compliance scope requires statement logging, set the cluster's `enabled_cloudwatch_logs_exports` to include `postgresql` and configure `pgaudit` parameters. |
-| CKV2_AWS_57 | All `aws_secretsmanager_secret.*` (38 secrets across `iam-s3-access.tf`, `observability-storage.tf`, `secrets.tf`) | Most secrets in this layer store **immutable infrastructure facts or externally-rotated credentials**, which the Secrets Manager rotation lambda model can't safely rotate: (a) infrastructure facts (psql host/port, redis host/port, S3 bucket names/ARNs/endpoints/region, observability bucket) are derived from terraform-managed AWS resources and only change on terraform apply; (b) externally-rotated credentials (zitadel master key, encryption keys, S3 access keys, registry credentials, Slack webhook URL, Google Search API key, ArgoCD GitHub App, RabbitMQ password, LiteLLM master/salt keys, RDS CA bundle, Grafana admin password, Azure OpenAI endpoint definitions) are rotated by their issuing systems (Zitadel, GitHub App, Bitnami operator, etc.) on schedules outside Secrets Manager's awareness. A rotation lambda would either (a) overwrite externally-managed secrets with regenerated values that immediately fail upstream verification, or (b) require a custom rotation handler per secret type — significant complexity for marginal value. **Compensating controls:** all secrets are KMS-encrypted, recovery-window-protected, and accessed via IRSA-scoped IAM with read-only paths. **Re-evaluate per secret** if/when an upstream system supports SM-driven rotation. |
+| CKV2_AWS_57 | All `aws_secretsmanager_secret.*` (every one in `iam-s3-access.tf`, `observability-storage.tf`, `secrets.tf`) | Most secrets in this layer store **immutable infrastructure facts or externally-rotated credentials**, which the Secrets Manager rotation lambda model can't safely rotate: (a) infrastructure facts (psql host/port, redis host/port, S3 bucket names/ARNs/endpoints/region, observability bucket) are derived from terraform-managed AWS resources and only change on terraform apply; (b) externally-rotated credentials (zitadel master key, encryption keys, S3 access keys, registry credentials, Slack webhook URL, Google Search API key, ArgoCD GitHub App, RabbitMQ password, LiteLLM master/salt keys, RDS CA bundle, Grafana admin password, Azure OpenAI endpoint definitions, the credential-store token the deploy pipeline reads the others with) are rotated by their issuing systems (Zitadel, GitHub App, Bitnami operator, etc.) on schedules outside Secrets Manager's awareness. A rotation lambda would either (a) overwrite externally-managed secrets with regenerated values that immediately fail upstream verification, or (b) require a custom rotation handler per secret type — significant complexity for marginal value. **Compensating controls:** all secrets are KMS-encrypted, recovery-window-protected, and read in-cluster over EKS Pod Identity by one role scoped to this installation's `product:Environment` tag. `ci-credential-store` is the exception: the deploy pipeline reads it over branch-scoped OIDC, and that in-cluster role is explicitly denied it, because it opens the vault the other external values come from. **Re-evaluate per secret** if/when an upstream system supports SM-driven rotation. |
 | CKV2_AWS_62 | `aws_s3_bucket.observability`, `aws_s3_bucket.application_data`, `aws_s3_bucket.ai_data` | Buckets are storage destinations for batch and stream writes from in-cluster workloads (Loki/Tempo for observability, ingestion pipelines for application/AI data). No Lambda, SQS, SNS, or EventBridge rule consumes object-create events from these buckets — adding S3 Event Notifications would emit events with no subscriber, producing CloudWatch noise without observable signal. If a future workflow needs reactive processing on object writes, configure Event Notifications + a target at that point. |
 
 ### 05-compute
@@ -105,6 +105,104 @@ public-endpoint regression.
 | Setting | Chart | Rationale |
 |---|---|---|
 | `global.security.allowInsecureImages: true` | `rabbitmq-operator` | Bitnami legacy images (`bitnamilegacy/rabbitmq-cluster-operator`, `bitnamilegacy/rmq-messaging-topology-operator`) are not signed. Cosign signature verification fails for these images. **Remediation: migrate to signed Bitnami images or a private registry with enforced signing before production.** |
+
+## Image registry origin
+
+Container-image delivery requires every image a buyer pulls to resolve from one
+registry. The nightly scan renders the blueprint, and
+[`scripts/check-image-registry.py`](../scripts/check-image-registry.py) fails the
+run when a rendered image comes from anywhere else and is not recorded in
+[`scripts/image-registry-exceptions.json`](../scripts/image-registry-exceptions.json).
+
+That file is a list of gaps, not approvals. An entry means the reference came
+out of a render pointing somewhere other than the configured registry: a
+third-party chart that sets its own image and is not routed through the mirror
+— Elastic, Dex, KEDA, Reloader, Zitadel, External Secrets, the AWS Load
+Balancer Controller, memcached, and the Kata and peer-pods stack. Each entry
+names the component that pulls it. Removing one means the image is pulled
+through the configured registry instead; adding one is a regression and needs
+a reason.
+
+Some entries appear in a render of `main` but not of a deploy branch. That is
+not noise and not a fix: `main` holds the registry as a placeholder, and the
+deploy branch holds it substituted and the images digest-pinned, so the two
+branches do not describe the same references. Where an overlay on `main` names
+a raw repository with no placeholder at all, the deploy branch is the only
+place that image is routed, and an advance would carry the raw value over it.
+
+The count is deliberately not repeated here — the nightly run reports it, and a
+number in prose would be a snapshot that quietly goes stale. Read the file.
+
+The list is the union across `main` and the deploy branches, because one file
+serves every render. An entry a given render does not pull is reported, not
+failed: a branch that has not taken a chart yet has not fixed anything. Run the
+check with `--strict` against a complete render to find entries that genuinely
+can go.
+
+Two entries carry a floating tag rather than a version, so what they resolve to
+can change with no change here: `quay.io/kata-containers/kubectl` and
+`registry.suse.com/bci/bci-base`.
+
+## Pipeline role action set
+
+`01-bootstrap/terraform/iam-pipeline-actions.tf` is generated by
+`scripts/derive-pipeline-actions.py`. The set is the union of four sources,
+because each alone is unsafe:
+
+1. **What the role actually called**, from CloudTrail
+   (`scripts/pipeline-observed-actions.json`). This covers the build path well
+   but saw almost no teardown, because no full destroy ran in the window — so
+   narrowing to observed traffic alone would pass every apply and fail partway
+   through a destroy.
+2. **The teardown counterpart of every create-ish action**, matched on the
+   resource noun so irregular names are reached: `DeleteVpcEndpoints` is plural,
+   `DeleteAlarms` is plural, KMS has `ScheduleKeyDeletion` and no `DeleteKey`
+   at all, and a setting that is restored rather than deleted is reset
+   (`ResetEbsDefaultKmsKeyId`).
+3. **Every action the previous wildcard policy named explicitly**
+   (`scripts/pipeline-retained-actions.json`). Those were deliberate, so
+   narrowing may collapse a wildcard but never drops a named action. An action
+   kept only by this rule is therefore not evidence that it is needed.
+4. **The tag actions of every service the pipeline creates something in.**
+   CloudTrail records none of these: tagging is an authorization check on the
+   create or update call, not a call of its own, so observed traffic is blind to
+   the whole class. AWS spells it four ways (`TagResource`, `CreateTags`,
+   `AddTags`, `AddTagsToResource`) and each is taken with its removal
+   counterpart, so a grant never lets the pipeline add a tag it cannot then
+   remove. The rule is gated on the service having a create action: for one the
+   pipeline only reads from, such as the SSM parameter holding the management
+   server's AMI, there is nothing to tag and nothing is granted.
+
+Plus `iam:PassRole`, which is an authorization check rather than an API call and
+so never appears in CloudTrail at all; and a handful of services declared in HCL
+behind a feature flag, which the CloudTrail window likewise never saw.
+
+Rules 2 and 4 both match on the resource noun, which cannot bridge a setting
+or a scaling operation that AWS exposes as its own API, named after the thing
+being changed rather than the thing that owns it: `CreateRepository` and
+`PutImageTagMutability` share no noun, nor do `AuthorizeSecurityGroupIngress`
+and `ModifySecurityGroupRules`, nor `CreateReplicationGroup` and
+`IncreaseReplicaCount`. Those are named one at a time in the script's `EXTRA`
+table, each with the change that provokes the call.
+
+Every name is validated against the AWS service reference, which also supplies
+the authoritative read/write split via `IsWrite`. Two deliberate departures from
+it: `kms:Decrypt` is treated as a read, because a terraform refresh calls it to
+read an encrypted resource, while `kms:GenerateDataKey` stays a write.
+
+The read set is attached to both roles and the write set only to the role that
+applies, so the plan role holds reads a plan does not strictly need:
+`secretsmanager:GetSecretValue` it does need (refreshing
+`aws_secretsmanager_secret_version` calls it), and the ECR layer reads serve the
+mirror job. `s3:GetObject` is the weakest-justified: it was never observed, and
+its only known use, reading state, is separately granted scoped to the state
+buckets. It is **not** redundant, though — on `Resource: "*"` it permits reading
+any object in the account, which the scoped grant does not.
+
+The plan role is read-only in the sense that it is never attached the write set.
+It is not read-only against the state buckets: the state-access policy it shares
+with the apply role carries `s3:PutObject` and `s3:DeleteObject` there, because a
+plan takes and releases the state lock.
 
 ## VPC endpoint policies
 

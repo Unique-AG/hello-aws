@@ -6,6 +6,9 @@ global:
 useCertManager: true
 
 clusterOperator:
+  # CA 9.4. The two operators are platform; the broker they manage is product
+  # state, and takes unique-product through its own custom resource.
+  priorityClassName: unique-platform
   image:
     registry: 217381566492.dkr.ecr.us-east-1.amazonaws.com
     repository: mirror/bitnamilegacy/rabbitmq-cluster-operator
@@ -15,6 +18,7 @@ clusterOperator:
     - unique
 
 msgTopologyOperator:
+  priorityClassName: unique-platform
   image:
     registry: 217381566492.dkr.ecr.us-east-1.amazonaws.com
     repository: mirror/bitnamilegacy/rmq-messaging-topology-operator

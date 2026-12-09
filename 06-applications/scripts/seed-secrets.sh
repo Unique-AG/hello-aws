@@ -10,17 +10,19 @@
 # What it seeds is declared in secrets.yaml, not in the control flow below, so
 # the inventory can be read and reviewed on its own. External values are
 # fetched at run time from the store named in <env>/secrets-sources.yaml, which
-# is not committed; nothing secret is written to disk or passed on a command
-# line.
+# is not committed. This script writes no secret to disk and passes none on a
+# command line.
 #
 # Usage:
 #   ./scripts/seed-secrets.sh <env>            seed whatever is still empty
 #   ./scripts/seed-secrets.sh <env> --check    report only, write nothing
 #   ./scripts/seed-secrets.sh <env> --force    rewrite values that already exist
 #   ./scripts/seed-secrets.sh <env> --only X   act on one secret
+#   ./scripts/seed-secrets.sh <env> --verify-sources
+#                                              prove every named source resolves
 #
-# --check exits non-zero when a required secret has no value, so it can be run
-# after a deploy to find out whether this step was ever done.
+# --check says whether this environment was ever seeded; --verify-sources says
+# whether it could be rebuilt from the store today. 06-applications/README.md.
 #######################################
 
 set -euo pipefail
@@ -35,10 +37,12 @@ warn()  { echo -e "${YELLOW}[!]${NC} $1"; }
 error() { echo -e "${RED}[x]${NC} $1" >&2; exit 1; }
 info()  { echo -e "${BLUE}[i]${NC} $1"; }
 
-ENV=""; CHECK=false; FORCE=false; ONLY=""
+ENV=""; CHECK=false; FORCE=false; ONLY=""; VERIFY=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --check) CHECK=true; shift ;;
+    # Reporting only, so it implies --check rather than sitting beside it.
+    --verify-sources) VERIFY=true; CHECK=true; shift ;;
     --force) FORCE=true; shift ;;
     --only)  ONLY="${2:-}"; shift 2 ;;
     -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
@@ -46,7 +50,7 @@ while [[ $# -gt 0 ]]; do
     *) ENV="$1"; shift ;;
   esac
 done
-[[ -n "$ENV" ]] || error "Usage: $0 <env> [--check] [--force] [--only <name>]"
+[[ -n "$ENV" ]] || error "Usage: $0 <env> [--check] [--verify-sources] [--force] [--only <name>]"
 
 MANIFEST="${APPS_DIR}/secrets.yaml"
 SOURCES="${APPS_DIR}/${ENV}/secrets-sources.yaml"
@@ -92,7 +96,42 @@ S3_SECRET_ARN=$(echo "$SECRET_ARNS" | jq -r '.s3_secret_access_key // empty')
 # A derived entry stands for several secrets; --only matches its manifest name.
 wanted() { [[ -z "$ONLY" || "$ONLY" == "$1" ]]; }
 
-entries() { yq -o=json '.secrets' "$MANIFEST" | jq -c '.[]'; }
+# 05-compute names the ACR secret after acr_registry_url and creates none at
+# all when that is empty, so an id spelling it must follow the variable, not a
+# registry frozen into this file.
+ACR_REGISTRY=""
+# shellcheck disable=SC2016 # the literal placeholder, not an expansion
+if grep -qF '${acr_registry_url}' "$MANIFEST"; then
+  ROOT_TFVARS="${PROJECT_ROOT}/common.auto.tfvars"
+  # Absent is not the same as empty: empty means no secret was created, absent
+  # means we cannot tell, and skipping a required secret on a guess is worse.
+  [[ -f "$ROOT_TFVARS" ]] \
+    || error "secrets.yaml names \${acr_registry_url}, but ${ROOT_TFVARS} is not there to resolve it."
+  # Block comments are stripped first: an assignment inside /* */ is not the
+  # one Terraform uses, and reading it would skip a credential that exists.
+  ACR_REGISTRY=$(awk '{ l = $0; o = ""
+      while (length(l)) {
+        if (blk) { p = index(l, "*/"); if (!p) { l = ""; break }
+                   l = substr(l, p + 2); blk = 0 }
+        else     { p = index(l, "/*"); if (!p) { o = o l; break }
+                   o = o substr(l, 1, p - 1); l = substr(l, p + 2); blk = 1 }
+      }
+      print o }' "$ROOT_TFVARS" \
+    | sed -nE 's/^[[:space:]]*acr_registry_url[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' | head -1)
+  [[ -n "$ACR_REGISTRY" ]] \
+    || info "acr_registry_url is empty, so no ACR secret exists: skipping the entries that name it."
+fi
+
+# Entries reach every loop through here, so the registry is substituted once.
+# split/join, not sub: the value is a hostname, not a regular expression.
+entries() {
+  yq -o=json '.secrets' "$MANIFEST" | jq -c --arg acr "$ACR_REGISTRY" '
+    .[]
+    | if (.id? // "") | contains("${acr_registry_url}")
+      then if $acr == "" then empty
+           else .id |= (split("${acr_registry_url}") | join($acr)) end
+      else . end'
+}
 field()   { echo "$1" | jq -r "$2 // empty"; }
 
 # Resolve a manifest entry to the Secrets Manager id it writes to.
@@ -104,12 +143,40 @@ target_id() {
   echo ""
 }
 
-# A secret counts as populated when it has a current version.
+# Workflow logs on this repository are public, so keep the account and the
+# caller out of what this prints. CI runs as an assumed role, so sts as well
+# as iam. The secret's own name survives, which is what a reader needs.
+redact_aws() { sed -E 's#arn:aws:(iam|sts)[^[:space:]]*#<arn>#g; s#[0-9]{12}#<account>#g'; }
+
+# The CLI writes a blank line before a service error, so the first line says
+# nothing. The code is the part worth printing: it names the cause without
+# naming a principal.
+aws_error_code() {
+  local c; c=$(sed -nE 's#.*\(([A-Za-z]+)\) when calling.*#\1#p' "$1" | head -1)
+  if [[ -n "$c" ]]; then echo "$c"; else grep -m1 . "$1" | redact_aws; fi
+}
+
+AWS_ERR=$(mktemp)
+
+# A secret counts as populated when it has a current version. Counting every
+# version instead calls a secret whose label moved away populated, and no
+# consumer can read one of those.
 has_value() {
-  local sid="$1" v
-  v=$(aws secretsmanager describe-secret --secret-id "$sid" --region "$AWS_REGION" \
-        --query 'length(VersionIdsToStages)' --output text 2>/dev/null) || return 1
-  [[ -n "$v" && "$v" != "None" && "$v" != "0" ]]
+  local sid="$1" out current
+  # stderr to its own file: a warning on a successful call would otherwise be
+  # parsed as the response, and an unparseable response reads as no value.
+  if ! out=$(aws secretsmanager describe-secret --secret-id "$sid" --region "$AWS_REGION" \
+               --query 'VersionIdsToStages' --output json 2>"$AWS_ERR"); then
+    # The code is parenthesized, so matching it there cannot be satisfied by a
+    # secret's own name appearing in the message.
+    grep -q '(ResourceNotFoundException)' "$AWS_ERR" && return 1
+    # Not there is empty; anything else means we did not find out, and writing
+    # over a value we failed to see is worth stopping the run for.
+    error "Could not read the state of $(redact_aws <<<"$sid"): $(aws_error_code "$AWS_ERR")"
+  fi
+  current=$(jq -r 'any(.[]?; index("AWSCURRENT"))' <<<"$out" 2>/dev/null) \
+    || error "Could not parse the state of $(redact_aws <<<"$sid")"
+  [[ "$current" == "true" ]]
 }
 
 # Write without putting the value on a command line.
@@ -136,20 +203,47 @@ gen_litellm_key() {
 # External sources
 #######################################
 SOURCES_PRESENT=false
-[[ -f "$SOURCES" ]] && SOURCES_PRESENT=true
+if [[ -f "$SOURCES" ]]; then
+  SOURCES_PRESENT=true
+  # A file yq cannot read makes every source look absent rather than broken,
+  # which is the one answer this script must not give about a store.
+  yq -e '.sources | type == "!!map"' "$SOURCES" >/dev/null 2>&1 \
+    || error "${ENV}/secrets-sources.yaml does not parse, or names no sources"
+  # Same reason, second shape: yq answers once per document, so a second one
+  # makes a membership test read "true---false" and every source look absent.
+  [[ "$(yq 'di' "$SOURCES" 2>/dev/null | tail -1)" == "0" ]] \
+    || error "${ENV}/secrets-sources.yaml holds more than one YAML document; merge them into one"
+fi
 
-# Reads one external secret as JSON. The reference syntax is the credential
-# store's own; only 1Password's op:// is understood here, and anything else is
-# treated as a literal value so a fork can point this at something different.
+# One line a caller can print. This repository's workflow logs are public and
+# the CLI echoes the reference back, spaces and all, so redact it by value.
+SOURCE_ERR=$(mktemp)
+trap 'rm -f "$SOURCE_ERR" "$AWS_ERR"' EXIT
+reason() {
+  local line; line=$(head -1 "$SOURCE_ERR")
+  if [[ -n "${1:-}" ]]; then line=${line//"$1"/op://<redacted>}; fi
+  sed -E 's#op://[^[:space:]"'"'"']*#op://<redacted>#g' <<<"$line"
+}
+
+# Only 1Password's op:// is resolved; any other value is returned as-is.
+# Another reference syntax needs a branch here.
 resolve_ref() {
-  local ref="$1"
-  [[ -n "$ref" && "$ref" != "null" ]] || return 1
+  local ref="$1" out
+  [[ -n "$ref" && "$ref" != "null" ]] || { echo "no reference given" >&2; return 1; }
   if [[ "$ref" == op://* ]]; then
-    command -v op &>/dev/null || return 1
-    op read "$ref" 2>/dev/null || return 1
+    command -v op &>/dev/null || { echo "the 1Password CLI is not installed" >&2; return 1; }
+    out=$(op read "$ref" 2>"$SOURCE_ERR") || { reason "$ref" >&2; return 1; }
+    printf '%s' "$out"
   else
     printf '%s' "$ref"
   fi
+}
+
+# Whether the file names this source at all. Key membership, not the value's
+# type: a key written and left empty is a mistake, where leaving it out is not.
+has_source() {
+  $SOURCES_PRESENT || return 1
+  [[ "$(yq -r ".sources | has(\"${1}\")" "$SOURCES" 2>/dev/null)" == "true" ]]
 }
 
 # A source is either one reference, or a map of field name to reference, which
@@ -166,7 +260,9 @@ read_external() {
       out="{}"
       for k in $(yq -r ".sources.${key} | keys | .[]" "$SOURCES" 2>/dev/null); do
         v=$(resolve_ref "$(yq -r ".sources.${key}.${k}" "$SOURCES")") || return 1
-        out=$(jq -c --arg k "$k" --arg v "$v" '. + {($k): $v}' <<<"$out")
+        # Through the environment like the password below, never argv: a
+        # command line is readable by every other process while jq runs.
+        out=$(V="$v" jq -c --arg k "$k" '. + {($k): env.V}' <<<"$out")
         unset v
       done
       [[ "$out" != "{}" ]] || return 1
@@ -182,7 +278,7 @@ read_external() {
 PLAN=()        # name|kind|id|state      state: empty | populated | unresolved
 PROBLEMS=()
 
-while read -r e; do
+while IFS= read -r e; do
   [[ -n "$e" ]] || continue
   name=$(field "$e" '.name'); kind=$(field "$e" '.kind')
   optional=$(field "$e" '.optional')
@@ -210,13 +306,22 @@ while read -r e; do
   PLAN+=("${name}|${kind}|${sid}|${state}|${tier}")
 
   # An external value we cannot fetch is a problem now, not halfway through.
-  if [[ "$kind" == "external" && ( "$state" == "empty" || "$FORCE" == "true" ) ]]; then
+  if [[ "$kind" == "external" && ( "$state" == "empty" || "$FORCE" == "true" || "$VERIFY" == "true" ) ]]; then
     src=$(field "$e" '.source')
-    if ! read_external "$src" >/dev/null 2>&1; then
+    # stderr, not /dev/null: "did not resolve" is not something anyone can act
+    # on. resolve_ref has already taken the reference out of it.
+    if ! why=$(read_external "$src" 2>&1 >/dev/null); then
+      why=$(head -1 <<<"$why")
       if [[ "$optional" == "true" ]]; then
-        warn "${name}: no source configured (optional) — will be left empty"
+        # Outside verify mode a named-but-unreadable optional source still only
+        # warns, so a seeding run is not stopped by a secret it may leave empty.
+        if $VERIFY && has_source "$src"; then
+          PROBLEMS+=("${name}: source '${src}' is named in ${ENV}/secrets-sources.yaml but did not resolve${why:+ — ${why}}")
+        else
+          warn "${name}: no source configured (optional) — will be left empty"
+        fi
       else
-        PROBLEMS+=("${name}: cannot read from source '${src}'. Add it to ${ENV}/secrets-sources.yaml")
+        PROBLEMS+=("${name}: cannot read from source '${src}'${why:+ — ${why}}. Add it to ${ENV}/secrets-sources.yaml")
       fi
     fi
   fi
@@ -255,11 +360,40 @@ if $CHECK; then
     report_one "s3-access-key-id"     "$S3_KEY_ARN"
     report_one "s3-secret-access-key" "$S3_SECRET_ARN"
   fi
+  # A key the inventory never asks for is never probed, so a typo in the map
+  # reads as a deliberate omission and the secret it meant silently stays empty.
+  if $VERIFY && [[ -z "$ONLY" ]] && $SOURCES_PRESENT; then
+    # Compared JSON-encoded, one line per key whatever it holds: raw output
+    # splits a key containing a newline into two that each match a real source.
+    known=$(yq -r '.secrets[] | select(.kind == "external") | .source' "$MANIFEST" | jq -R .)
+    while IFS= read -r k; do
+      # A map with no keys lists nothing, so this is a key that really is "".
+      if [[ "$k" == '""' ]]; then
+        PROBLEMS+=("${ENV}/secrets-sources.yaml names a source with an empty key")
+        continue
+      fi
+      grep -qxF -- "$k" <<<"$known" \
+        || PROBLEMS+=("${k}: named in ${ENV}/secrets-sources.yaml, but no secret in secrets.yaml reads it")
+    done < <(yq -o=json -I=0 '.sources | keys | .[]' "$SOURCES" 2>/dev/null)
+  fi
+
   echo ""
+  if (( ${#PROBLEMS[@]} > 0 )); then
+    warn "Problems with this deployment's sources:"
+    for p in "${PROBLEMS[@]}"; do echo "    - $p"; done
+    echo ""
+  fi
   if (( missing > 0 )); then
     error "${missing} secret(s) have no value. Run without --check to seed them."
   fi
-  log "Every secret in the inventory has a value."
+  if (( ${#PROBLEMS[@]} > 0 )); then
+    error "${#PROBLEMS[@]} problem(s) with the sources."
+  fi
+  if $VERIFY; then
+    log "Every source this deployment names resolved, and every secret has a value."
+  else
+    log "Every secret in the inventory has a value."
+  fi
   exit 0
 fi
 
@@ -314,7 +448,7 @@ seed_one() {
   SEEDED=$((SEEDED+1))
 }
 
-while read -r e; do
+while IFS= read -r e; do
   [[ -n "$e" ]] || continue
   name=$(field "$e" '.name'); kind=$(field "$e" '.kind')
   [[ -n "$ONLY" && "$ONLY" != "$name" ]] && continue
@@ -389,8 +523,8 @@ if [[ -n "$LITELLM_CHAT_KEY" && -f "$LITELLM_OVERLAY" ]]; then
       warn "azure-openai-endpoint-definitions: no models found in $(basename "$LITELLM_OVERLAY") — left empty"
       LEFT_EMPTY=$((LEFT_EMPTY+1))
     else
-      jq -n --arg key "$LITELLM_CHAT_KEY" --arg region "$AWS_REGION" --argjson models "$MODELS" \
-        '[{endpoint:"http://litellm.unique.svc:4000", key:$key, location:$region,
+      KEY="$LITELLM_CHAT_KEY" jq -n --arg region "$AWS_REGION" --argjson models "$MODELS" \
+        '[{endpoint:"http://litellm.unique.svc:4000", key:env.KEY, location:$region,
            models: ($models | map(
              # node-chat keys its endpoint config on "<modelName>-<modelVersion>", so a
              # date-versioned Azure-style name has to be split back apart to match.
@@ -442,7 +576,7 @@ echo ""
 info "Verifying ..."
 STILL_EMPTY=()
 
-while read -r e; do
+while IFS= read -r e; do
   [[ -n "$e" ]] || continue
   name=$(field "$e" '.name'); kind=$(field "$e" '.kind')
   [[ "$kind" == "derive" || "$kind" == "managed" ]] && continue

@@ -1,0 +1,3 @@
+# Input for scripts/checkov-requirements.txt. Regenerate the lock with the
+# command recorded in that file's header after changing this version.
+checkov==3.3.29

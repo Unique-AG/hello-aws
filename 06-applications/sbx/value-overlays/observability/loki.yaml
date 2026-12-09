@@ -64,15 +64,26 @@ gateway:
   image:
     registry: 217381566492.dkr.ecr.us-east-1.amazonaws.com
     repository: mirror/nginxinc/nginx-unprivileged
+    # Pinned: the chart's default tag is one the mirror does not carry.
+    tag: 1.31-alpine
 
 # These three take a fully-qualified repository: the chart has no registry key.
 memcached:
   image:
     repository: public.ecr.aws/docker/library/memcached
+    tag: 1.6.45-alpine
 
 memcachedExporter:
   image:
     repository: 217381566492.dkr.ecr.us-east-1.amazonaws.com/quay.io/prometheus/memcached-exporter
+
+# global.priorityClassName does not reach the caches: their statefulset reads
+# the per-cache value only. Platform, so a cache cannot preempt its server.
+chunksCache:
+  priorityClassName: unique-platform
+
+resultsCache:
+  priorityClassName: unique-platform
 
 sidecar:
   image:

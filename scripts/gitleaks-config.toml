@@ -133,10 +133,23 @@ title = "Hello AWS Secret Detection"
   regex = '''[A-Za-z0-9+/]{32,}'''
   entropy = 4.5
   tags = ["high-entropy", "secret"]
-  [rules.allowlist]
+  [[rules.allowlists]]
     paths = [
       '''\.md$''',                   # Docs covered by docs-high-entropy-only rule
       '''\.txt$''',                  # Docs covered by docs-high-entropy-only rule
+    ]
+  [[rules.allowlists]]
+    # Only the checksum fields of a dependency lock, not the whole file: a
+    # high-entropy value anywhere else in one is still reported.
+    condition = "AND"
+    regexTarget = "line"
+    paths = [
+      '''\.terraform\.lock\.hcl$''',
+      '''(^|/)package-lock\.json$''',
+    ]
+    regexes = [
+      '''^\s*"(h1|zh):[A-Za-z0-9+/=]+",?\s*$''',
+      '''^\s*"integrity":\s*"sha(256|512)-[A-Za-z0-9+/=]+",?\s*$''',
     ]
 
 [[rules]]
@@ -145,7 +158,6 @@ title = "Hello AWS Secret Detection"
   regex = '''[A-Za-z0-9+/]{40,}'''
   entropy = 5.0
   tags = ["documentation", "high-entropy", "secret"]
-  paths = [
-    '''\.md$''',     # Apply to all .md files
-    '''\.txt$''',    # Apply to all .txt files
-  ]
+  # `path`, not `paths`: a rule takes one regex and gitleaks ignores `paths`
+  # here, which left this docs-only rule scanning every file in the repo.
+  path = '''\.(md|txt)$'''

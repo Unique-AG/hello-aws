@@ -1,6 +1,8 @@
-# Mirrored controller, Docker Official gateway. The controller's own image is
-# under ingressController: controller and gateway both alias the kong chart.
+# Both images resolve through the account's ECR: the gateway through the
+# public.ecr.aws pull-through rule, the controller from mirror-artifacts.yaml.
 controller:
+  # CA 9.4 ranks platform above product; the ingress path is platform.
+  priorityClassName: unique-platform
   # CA 9.4 names the ingress controller: two replicas and a budget, so a
   # node drain cannot take the whole ingress path with it.
   replicaCount: 2
@@ -17,6 +19,8 @@ controller:
     enabled: true
     maxUnavailable: 1
   ingressController:
+    # The chart takes the controller's image here; controller.image is the
+    # gateway container, which this release does not run.
     image:
       repository: 217381566492.dkr.ecr.us-east-1.amazonaws.com/mirror/kong/kubernetes-ingress-controller
       tag: 3.4.4@sha256:cf74e0e1e54a5a96d7b48e1c02120369953d66126ff5763398372bce925b5d8e
@@ -48,6 +52,7 @@ controller:
       spec:
         controllerName: konghq.com/kic-gateway-controller
 gateway:
+  priorityClassName: unique-platform
   # CA 9.4 names the ingress controller: two replicas and a budget, so a
   # node drain cannot take the whole ingress path with it.
   replicaCount: 2
@@ -64,8 +69,9 @@ gateway:
     enabled: true
     maxUnavailable: 1
   image:
+    # A Docker Official Image, so the public.ecr.aws pull-through rule serves it.
     repository: 217381566492.dkr.ecr.us-east-1.amazonaws.com/public.ecr.aws/docker/library/kong
-    tag: 3.9.0@sha256:b2980ac91056bcc9cbf593b2b3d6a8c458cc134304b4d83bc4c93a6449f18df7
+    tag: 3.9.5@sha256:68befe568d7fa6b97106cce18c619659529a065c6ae9d7717b77e906bf216e9e
   # nodeSelector removed for sbx - nodes don't have these labels
   # nodeSelector:
   #   scalability: steady

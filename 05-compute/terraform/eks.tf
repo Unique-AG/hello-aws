@@ -65,6 +65,12 @@ resource "aws_eks_cluster" "main" {
     authentication_mode = "API"
   }
 
+  # Registers the cluster with ARC so in-cluster traffic can be moved out of an
+  # impaired zone. Autoshift stays off; the README says what it would need.
+  zonal_shift_config {
+    enabled = true
+  }
+
   tags = module.naming.tags
 
   # CloudWatch log group for EKS cluster logs
@@ -387,6 +393,8 @@ resource "aws_iam_role_policy_attachment" "eks_container_registry_policy" {
 
 # ECR Pull-Through Cache policy - allows nodes to import images from upstream registries
 resource "aws_iam_role_policy" "eks_node_ecr_pull_through_cache" {
+  count = length(local.ecr_pull_through_cache_repository_arns) > 0 ? 1 : 0
+
   name = "ecr-pull-through-cache"
   role = aws_iam_role.eks_node_group.id
 
@@ -399,7 +407,7 @@ resource "aws_iam_role_policy" "eks_node_ecr_pull_through_cache" {
           "ecr:BatchImportUpstreamImage",
           "ecr:CreateRepository"
         ]
-        Resource = "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/*"
+        Resource = local.ecr_pull_through_cache_repository_arns
       }
     ]
   })

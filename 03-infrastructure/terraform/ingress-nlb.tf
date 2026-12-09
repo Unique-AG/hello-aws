@@ -91,6 +91,8 @@ resource "aws_lb" "ingress_nlb" {
   subnets            = aws_subnet.private[*].id
   security_groups    = [aws_security_group.ingress_nlb[0].id]
 
+  # On until the gateway pods are guaranteed in both zones: with it off a node
+  # serves only its own zone's targets, and their spread is only a preference.
   enable_cross_zone_load_balancing = true
 
   tags = {
