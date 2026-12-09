@@ -29,13 +29,14 @@ APPS = ROOT / "06-applications"
 MANIFEST = APPS / "mirror-artifacts.yaml"
 
 # (?:\s+#.*)? so a trailing comment ends the value instead of rejecting the line.
-REPOSITORY = re.compile(r"^(\s*)repository:\s*(\S+?)(?:\s+#.*)?\s*$")
-TAG = re.compile(r"^\s*tag:\s*(\S+?)(?:\s+#.*)?\s*$")
-TARGET = re.compile(r"^\s*-?\s*target:\s*(\S+?)(?:\s+#.*)?\s*$")
+REPOSITORY = re.compile(r"^(\s*)[\"']?repository[\"']?:\s*(\S+?)(?:\s+#.*)?\s*$")
+TAG = re.compile(r"^\s*[\"']?tag[\"']?:\s*(\S+?)(?:\s+#.*)?\s*$")
+TARGET = re.compile(r"^\s*-?\s*[\"']?target[\"']?:\s*(\S+?)(?:\s+#.*)?\s*$")
 # The chart appends the suffix itself, so the overlay's tag is not the whole tag.
-UNPRIVILEGED = re.compile(r"^\s*useUnprivilegedImage:\s*true(?:\s+#.*)?\s*$")
-# Any mirrored repository inside braces, however deeply the braces nest.
-FLOW = re.compile(r"\{.*repository:\s*\S*mirror/")
+UNPRIVILEGED = re.compile(r"^\s*[\"']?useUnprivilegedImage[\"']?:\s*true(?:\s+#.*)?\s*$")
+# Any mirrored repository inside braces, however deeply the braces nest. The
+# key may be quoted: a flow mapping is often written as embedded JSON.
+FLOW = re.compile(r"\{.*[\"']?repository[\"']?:\s*[\"']?\S*mirror/")
 TRAILING = re.compile(r"\s+#.*$")
 
 
@@ -92,7 +93,9 @@ def references(text: str) -> tuple[set[str], set[str], set[str]]:
             tag = TAG.match(sibling)
             # A digest-pinned tag still names the tag the mirror list declares.
             if tag and found is None:
-                found = normalise(tag.group(1)).split("@", 1)[0]
+                value = normalise(tag.group(1)).split("@", 1)[0]
+                # An alias resolves to a version this reads no value from.
+                found = None if value.startswith("*") else value
             elif UNPRIVILEGED.match(sibling):
                 unprivileged = True
 
@@ -243,6 +246,24 @@ def selftest() -> int:
             {"a": "nodeSelector: {}\nimage:\n    repository: mirror/w/w\n    tag: 3.7.3\n"},
             0,
             0,
+        ),
+        (
+            "a quoted key in a flow mapping is still refused",
+            {"a": "image: {\"repository\": mirror/grafana/grafana, \"tag\": 12.4.16}\n"},
+            1,
+            0,
+        ),
+        (
+            "a quoted key in block style is still paired",
+            {"a": "image:\n    \"repository\": mirror/grafana/grafana\n    \"tag\": 12.9.9\n"},
+            1,
+            0,
+        ),
+        (
+            "an alias tag reads no version, so it is unchecked",
+            {"a": "image:\n    repository: mirror/grafana/grafana\n    tag: *ver\n"},
+            0,
+            1,
         ),
         (
             "a dedent ends the search before an unrelated tag",
