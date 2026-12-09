@@ -5,8 +5,10 @@ import { deleteAssistant } from '../../../lib/chat';
 import { TURN_TIMEOUT_MS, createConductSpace } from '../../../lib/conduct';
 
 // The space is created with the browser user's token so that user can open it.
-// Card and fold test ids are from the canonical suite's page objects.
+// Card test ids and the two-shape branch below follow the canonical suite's
+// code-execution page object.
 const FILE_NAME = 'conduct-ce-smoke.txt';
+
 test('@smoke @conduct browser — Conduct renders a code-execution card', async ({ page }) => {
   test.setTimeout(TURN_TIMEOUT_MS + 2 * 60_000);
   const token = getBrowserUserToken();
@@ -25,24 +27,24 @@ test('@smoke @conduct browser — Conduct renders a code-execution card', async 
 
     const answer = page.getByTestId('answer-1');
 
-    // The file card sits in the final answer, so it also marks the turn as done.
-    await expect(answer.getByRole('button', { name: FILE_NAME })).toBeVisible({
-      timeout: TURN_TIMEOUT_MS,
-    });
+    // Two card shapes ship behind a flag: the redesigned generated-file card,
+    // which carries its views in the side panel, and the older inline card,
+    // which has them as tabs. Wait for whichever this build renders.
+    const fileCard = answer.getByTestId('file-card-action').first();
+    const inlineSwitch = answer.getByTestId('code-exec-content-switch').first();
+    await expect(fileCard.or(inlineSwitch)).toBeVisible({ timeout: TURN_TIMEOUT_MS });
 
-    // 2026.50.0 folds the pre-answer steps behind "Worked for …", collapsed by
-    // default, so the card is not rendered until the fold is opened.
-    const toggle = answer
-      .getByTestId('turn-steps-accordion')
-      .locator('[data-slot="turn-steps-accordion-toggle"]');
-    await expect(toggle).toBeVisible();
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
-      await toggle.click();
+    if (await fileCard.isVisible()) {
+      await fileCard.click();
+      const panel = page.getByTestId('split-view-sidebar');
+      await expect(panel.getByTestId('code-exec-content-switch').first()).toBeVisible();
+      await expect(panel.getByTestId('code-exec-code-switch').first()).toBeVisible();
+    } else {
+      await expect(inlineSwitch).toBeVisible();
+      await expect(answer.getByTestId('code-exec-code-switch').first()).toBeVisible();
     }
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
-    await expect(answer.getByTestId('code-exec-content-switch').first()).toBeVisible();
-    await expect(answer.getByTestId('code-exec-code-switch').first()).toBeVisible();
+    await expect(answer).toContainText(FILE_NAME);
     await expect(answer).not.toContainText(/unexpected error/i);
   } finally {
     await deleteAssistant(token, spaceId);
