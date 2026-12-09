@@ -41,6 +41,17 @@ test('@smoke @conduct browser — Conduct renders a code-execution card', async 
     }
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
+    // Each step inside the fold is its own accordion, also collapsed, and the
+    // card is in one of them. The labels vary per run, so open them all.
+    const segments = answer.getByTestId('segment-accordion-toggle');
+    await expect(segments.first()).toBeVisible();
+    for (let i = 0; i < (await segments.count()); i++) {
+      const segment = segments.nth(i);
+      if ((await segment.getAttribute('aria-expanded')) !== 'true') {
+        await segment.click();
+      }
+    }
+
     await expect(answer.getByTestId('code-exec-content-switch').first()).toBeVisible();
     await expect(answer.getByTestId('code-exec-code-switch').first()).toBeVisible();
     await expect(answer).not.toContainText(/unexpected error/i);
