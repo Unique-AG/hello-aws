@@ -54,6 +54,10 @@ mirror runs itself: a push to a `deploy/**` branch that changes
 Both are idempotent — a copy already at the declared digest is skipped. Dispatch
 it by hand only for a branch neither covers, such as a first bring-up.
 
+The push trigger matches `deploy/**`, but the role only trusts the branches
+`01-bootstrap` names as OIDC subjects. A new deploy branch has to be added there
+first, or the run starts and fails at the credentials step.
+
 `scripts/check-mirror-coverage.py` fails a pull request that names an image
 under `mirror/` with an explicit tag the list does not declare. A reference that
 takes the chart's default tag is reported as unchecked: that tag is visible only

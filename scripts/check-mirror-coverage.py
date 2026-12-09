@@ -25,11 +25,12 @@ ROOT = Path(__file__).resolve().parent.parent
 APPS = ROOT / "06-applications"
 MANIFEST = APPS / "mirror-artifacts.yaml"
 
-REPOSITORY = re.compile(r"^(\s*)repository:\s*(\S+)\s*$")
-TAG = re.compile(r"^(\s*)tag:\s*(\S+)\s*$")
-TARGET = re.compile(r"^\s*-?\s*target:\s*(\S+)\s*$")
+# (?:\s+#.*)? so a trailing comment ends the value instead of rejecting the line.
+REPOSITORY = re.compile(r"^(\s*)repository:\s*(\S+?)(?:\s+#.*)?\s*$")
+TAG = re.compile(r"^\s*tag:\s*(\S+?)(?:\s+#.*)?\s*$")
+TARGET = re.compile(r"^\s*-?\s*target:\s*(\S+?)(?:\s+#.*)?\s*$")
 # The chart appends the suffix itself, so the overlay's tag is not the whole tag.
-UNPRIVILEGED = re.compile(r"^\s*useUnprivilegedImage:\s*true\s*$")
+UNPRIVILEGED = re.compile(r"^\s*useUnprivilegedImage:\s*true(?:\s+#.*)?\s*$")
 
 
 def normalise(value: str) -> str:
@@ -42,12 +43,19 @@ def normalise(value: str) -> str:
 def references(text: str) -> tuple[set[str], set[str]]:
     """Mirrored repository:tag pairs in one file, and the untagged repositories.
 
-    A tag belongs to the repository above it when it sits at the same
-    indentation and no key at a shallower indentation intervenes.
+    A tag belongs to the repository when both sit at the same indentation inside
+    one mapping, in either order: a chart may list tag above repository.
     """
     lines = text.splitlines()
     tagged: set[str] = set()
     untagged: set[str] = set()
+
+    def boundary(line: str, indent: int) -> bool:
+        """True where a mapping ends: a dedent, or the next item of a sequence."""
+        if not line.strip() or line.lstrip().startswith("#"):
+            return False
+        current = len(line) - len(line.lstrip())
+        return current < indent or (current == indent and line.lstrip().startswith("-"))
 
     for i, line in enumerate(lines):
         match = REPOSITORY.match(line)
@@ -55,22 +63,25 @@ def references(text: str) -> tuple[set[str], set[str]]:
             continue
         indent, repository = len(match.group(1)), normalise(match.group(2))
 
+        start = i
+        while start > 0 and not boundary(lines[start - 1], indent):
+            start -= 1
+        end = i + 1
+        while end < len(lines) and not boundary(lines[end], indent):
+            end += 1
+
         found = None
         unprivileged = False
-        for following in lines[i + 1 :]:
-            if not following.strip() or following.lstrip().startswith("#"):
+        for sibling in lines[start:end]:
+            if len(sibling) - len(sibling.lstrip()) != indent:
                 continue
-            current = len(following) - len(following.lstrip())
-            if current < indent:
-                break
-            if current != indent:
-                continue
-            tag = TAG.match(following)
+            tag = TAG.match(sibling)
             # A digest-pinned tag still names the tag the mirror list declares.
             if tag and found is None:
-                found = normalise(tag.group(2)).split("@", 1)[0]
-            elif UNPRIVILEGED.match(following):
+                found = normalise(tag.group(1)).split("@", 1)[0]
+            elif UNPRIVILEGED.match(sibling):
                 unprivileged = True
+
         if found:
             tagged.add(f"{repository}:{found}" + ("-unprivileged" if unprivileged else ""))
         else:
@@ -160,6 +171,30 @@ def selftest() -> int:
             {"a": "image:\n  repository: mirror/q/q\n  tag: v1\n  useUnprivilegedImage: true\n"},
             1,
             0,
+        ),
+        (
+            "a tag listed above repository is still paired",
+            {"a": "image:\n    tag: 12.4.16\n    repository: mirror/grafana/grafana\n"},
+            0,
+            0,
+        ),
+        (
+            "a trailing comment on the tag does not hide it",
+            {"a": "image:\n    repository: mirror/grafana/grafana\n    tag: 12.9.9 # bumped\n"},
+            1,
+            0,
+        ),
+        (
+            "a trailing comment on repository does not skip the reference",
+            {"a": "image:\n    repository: mirror/grafana/grafana # mirrored\n    tag: 12.9.9\n"},
+            1,
+            0,
+        ),
+        (
+            "a tag in the next sequence item does not pair",
+            {"a": "c:\n  - image:\n      repository: mirror/x/y\n  - image:\n      tag: 1.0\n"},
+            0,
+            1,
         ),
         (
             "a dedent ends the search before an unrelated tag",
