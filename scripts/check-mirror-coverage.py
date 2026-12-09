@@ -11,8 +11,11 @@ ImagePullBackOff, with nothing upstream reporting why.
 
 Exit 0 = every mirrored reference with an explicit tag is declared.
 
-Blind spot: a reference with no sibling tag takes the chart's default, which is
-visible only after rendering. Those are listed as unchecked, not failed.
+Two things it does not do. A reference with no sibling tag takes the chart's
+default, which is visible only after rendering, so it is listed as unchecked
+rather than guessed at. An image written as a flow mapping is refused rather
+than parsed: pairing a repository with its own tag across nesting needs a real
+YAML parser, and no overlay writes one that way.
 """
 
 from __future__ import annotations
@@ -31,11 +34,8 @@ TAG = re.compile(r"^\s*tag:\s*(\S+?)(?:\s+#.*)?\s*$")
 TARGET = re.compile(r"^\s*-?\s*target:\s*(\S+?)(?:\s+#.*)?\s*$")
 # The chart appends the suffix itself, so the overlay's tag is not the whole tag.
 UNPRIVILEGED = re.compile(r"^\s*useUnprivilegedImage:\s*true(?:\s+#.*)?\s*$")
-# A flow mapping keeps the whole image on one line: image: {repository: x, tag: y}
-FLOW = {k: re.compile(r"[{,]\s*" + k + r":\s*([^,}\s]+)") for k in ("repository", "tag")}
-FLOW_UNPRIVILEGED = re.compile(r"[{,]\s*useUnprivilegedImage:\s*true\b")
-# Innermost first: a nested mapping must not lend its tag to the one outside it.
-FLOW_GROUP = re.compile(r"\{[^{}]*\}")
+# Any mirrored repository inside braces, however deeply the braces nest.
+FLOW = re.compile(r"\{.*repository:\s*\S*mirror/")
 TRAILING = re.compile(r"\s+#.*$")
 
 
@@ -46,8 +46,8 @@ def normalise(value: str) -> str:
     return value[index:] if index >= 0 else value
 
 
-def references(text: str) -> tuple[set[str], set[str]]:
-    """Mirrored repository:tag pairs in one file, and the untagged repositories.
+def references(text: str) -> tuple[set[str], set[str], set[str]]:
+    """Mirrored repository:tag pairs, untagged repositories, and refused lines.
 
     A tag belongs to the repository when both sit at the same indentation inside
     one mapping, in either order: a chart may list tag above repository.
@@ -55,6 +55,7 @@ def references(text: str) -> tuple[set[str], set[str]]:
     lines = text.splitlines()
     tagged: set[str] = set()
     untagged: set[str] = set()
+    refused: set[str] = set()
 
     def boundary(line: str, indent: int) -> bool:
         """True where a mapping ends: a dedent, or the next item of a sequence."""
@@ -64,22 +65,12 @@ def references(text: str) -> tuple[set[str], set[str]]:
         return current < indent or (current == indent and line.lstrip().startswith("-"))
 
     for i, line in enumerate(lines):
-        if "{" in line and not line.lstrip().startswith("#"):
-            seen = False
-            for group in FLOW_GROUP.finditer(TRAILING.sub("", line)):
-                flow = FLOW["repository"].search(group.group(0))
-                if not flow or "mirror/" not in flow.group(1):
-                    continue
-                seen = True
-                repository = normalise(flow.group(1))
-                tag = FLOW["tag"].search(group.group(0))
-                if tag:
-                    suffix = "-unprivileged" if FLOW_UNPRIVILEGED.search(group.group(0)) else ""
-                    tagged.add(f"{repository}:{normalise(tag.group(1)).split('@', 1)[0]}{suffix}")
-                else:
-                    untagged.add(repository)
-            if seen:
-                continue
+        if line.lstrip().startswith("#"):
+            continue
+
+        if "{" in line and FLOW.search(TRAILING.sub("", line)):
+            refused.add(line.strip())
+            continue
 
         match = REPOSITORY.match(line)
         if not match or "mirror/" not in match.group(2):
@@ -110,7 +101,7 @@ def references(text: str) -> tuple[set[str], set[str]]:
         else:
             untagged.add(repository)
 
-    return tagged, untagged
+    return tagged, untagged, refused
 
 
 def declared(text: str) -> set[str]:
@@ -118,14 +109,18 @@ def declared(text: str) -> set[str]:
 
 
 def check(sources: dict[str, str], manifest: str) -> tuple[list[str], list[str]]:
-    """Undeclared references, and the ones no tag could be read for."""
+    """Undeclared or unreadable references, and the ones no tag could be read for."""
     have = declared(manifest)
     missing: list[str] = []
     unchecked: list[str] = []
 
     for name in sorted(sources):
-        tagged, untagged = references(sources[name])
+        tagged, untagged, refused = references(sources[name])
         missing += [f"{name}: {r} is not in mirror-artifacts.yaml" for r in sorted(tagged - have)]
+        missing += [
+            f"{name}: write this image in block style, not a flow mapping: {r}"
+            for r in sorted(refused)
+        ]
         unchecked += [f"{name}: {r} takes the chart default tag" for r in sorted(untagged)]
 
     return missing, unchecked
@@ -220,22 +215,22 @@ def selftest() -> int:
             1,
         ),
         (
-            "a flow mapping is read as one image",
-            {"a": "image: {repository: mirror/grafana/grafana, tag: 12.9.9}\n"},
-            1,
-            0,
-        ),
-        (
-            "a declared flow mapping passes",
+            "a flow mapping is refused, never half-read",
             {"a": "image: {repository: mirror/grafana/grafana, tag: 12.4.16}\n"},
-            0,
+            1,
             0,
         ),
         (
-            "a flow mapping with no tag is unchecked",
-            {"a": "image: {repository: mirror/grafana/loki}\n"},
-            0,
+            "a flow mapping holding a nested one is refused",
+            {"a": "t: {repository: mirror/grafana/tempo, tag: 9.9.9, m: {enabled: true}}\n"},
             1,
+            0,
+        ),
+        (
+            "a flow mapping nested inside another is refused",
+            {"a": "g: {image: {repository: mirror/grafana/grafana}, s: {image: {repository: mirror/w/w}}}\n"},
+            1,
+            0,
         ),
         (
             "a commented-out flow mapping is not a live reference",
@@ -244,10 +239,10 @@ def selftest() -> int:
             0,
         ),
         (
-            "a nested flow mapping does not lend its tag outward",
-            {"a": "g: {image: {repository: mirror/grafana/grafana}, s: {image: {repository: mirror/w/w, tag: 9.9}}}\n"},
-            1,
-            1,
+            "an empty flow value near a block reference is not refused",
+            {"a": "nodeSelector: {}\nimage:\n    repository: mirror/w/w\n    tag: 3.7.3\n"},
+            0,
+            0,
         ),
         (
             "a dedent ends the search before an unrelated tag",
