@@ -1,0 +1,95 @@
+{
+  "_comment": [
+    "Repositories that do not resolve from the configured registry, checked by",
+    "scripts/check-image-registry.py against the inventory that",
+    "scripts/list-blueprint-images.sh renders. An entry here is a gap, not an",
+    "approval: the list exists so it can only shrink. Removing one means the",
+    "image is pulled through the registry instead."
+  ],
+  "exceptions": [
+    {
+      "image": "docker.elastic.co/eck/eck-operator",
+      "reason": "Elastic Cloud on Kubernetes operator; the ECK chart sets its own image"
+    },
+    {
+      "image": "ghcr.io/dexidp/dex",
+      "reason": "Dex, pulled by its chart"
+    },
+    {
+      "image": "ghcr.io/jimmidyson/configmap-reload",
+      "reason": "sidecar of the kube-prometheus-stack chart"
+    },
+    {
+      "image": "ghcr.io/kedacore/keda",
+      "reason": "KEDA, pulled by its chart"
+    },
+    {
+      "image": "ghcr.io/kedacore/keda-admission-webhooks",
+      "reason": "KEDA, pulled by its chart"
+    },
+    {
+      "image": "ghcr.io/kedacore/keda-metrics-apiserver",
+      "reason": "KEDA, pulled by its chart"
+    },
+    {
+      "image": "ghcr.io/stakater/reloader",
+      "reason": "Reloader, pulled by its chart"
+    },
+    {
+      "image": "ghcr.io/zitadel/zitadel",
+      "reason": "Zitadel, pulled by its chart"
+    },
+    {
+      "image": "ghcr.io/zitadel/zitadel-login",
+      "reason": "Zitadel login UI, pulled by its chart"
+    },
+    {
+      "image": "kong",
+      "reason": "Kong gateway; the overlay sets this repository"
+    },
+    {
+      "image": "kong/kubernetes-ingress-controller",
+      "reason": "Kong ingress controller; the overlay sets this repository"
+    },
+    {
+      "image": "oci.external-secrets.io/external-secrets/external-secrets",
+      "reason": "External Secrets Operator, pulled by its chart"
+    },
+    {
+      "image": "public.ecr.aws/docker/library/memcached",
+      "reason": "memcached sidecar, pulled by its chart"
+    },
+    {
+      "image": "public.ecr.aws/eks/aws-load-balancer-controller",
+      "reason": "AWS Load Balancer Controller, pulled by its chart"
+    },
+    {
+      "image": "qdrant/qdrant",
+      "reason": "Qdrant; the overlay sets this repository"
+    },
+    {
+      "image": "quay.io/confidential-containers/cloud-api-adaptor",
+      "reason": "peer-pods; digest-pinned by the Conduct overlay"
+    },
+    {
+      "image": "quay.io/confidential-containers/peerpod-ctrl",
+      "reason": "peer-pods; digest-pinned, set by its chart"
+    },
+    {
+      "image": "quay.io/kata-containers/kata-deploy",
+      "reason": "Kata runtime installer; the overlay sets this repository"
+    },
+    {
+      "image": "quay.io/kata-containers/kubectl",
+      "reason": "helper image of the Kata stack; carries a floating tag"
+    },
+    {
+      "image": "registry.k8s.io/kubebuilder/kube-rbac-proxy",
+      "reason": "digest-pinned sidecar, set by its chart"
+    },
+    {
+      "image": "registry.suse.com/bci/bci-base",
+      "reason": "base image of the Kata stack; carries a floating tag"
+    }
+  ]
+}

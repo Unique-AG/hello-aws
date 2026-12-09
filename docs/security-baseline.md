@@ -107,6 +107,43 @@ public-endpoint regression.
 |---|---|---|
 | `global.security.allowInsecureImages: true` | `rabbitmq-operator` | Bitnami legacy images (`bitnamilegacy/rabbitmq-cluster-operator`, `bitnamilegacy/rmq-messaging-topology-operator`) are not signed. Cosign signature verification fails for these images. **Remediation: migrate to signed Bitnami images or a private registry with enforced signing before production.** |
 
+## Image registry origin
+
+Container-image delivery requires every image a buyer pulls to resolve from one
+registry. The nightly scan renders the blueprint, and
+[`scripts/check-image-registry.py`](../scripts/check-image-registry.py) fails the
+run when a rendered image comes from anywhere else and is not recorded in
+[`scripts/image-registry-exceptions.json`](../scripts/image-registry-exceptions.json).
+
+That file is a list of gaps, not approvals. An entry means the reference came
+out of a render pointing somewhere other than the configured registry: a
+third-party chart that sets its own image and is not routed through the mirror
+— Elastic, Dex, KEDA, Reloader, Zitadel, External Secrets, the AWS Load
+Balancer Controller, memcached, and the Kata and peer-pods stack. Each entry
+names the component that pulls it. Removing one means the image is pulled
+through the configured registry instead; adding one is a regression and needs
+a reason.
+
+Some entries appear in a render of `main` but not of a deploy branch. That is
+not noise and not a fix: `main` holds the registry as a placeholder, and the
+deploy branch holds it substituted and the images digest-pinned, so the two
+branches do not describe the same references. Where an overlay on `main` names
+a raw repository with no placeholder at all, the deploy branch is the only
+place that image is routed, and an advance would carry the raw value over it.
+
+The count is deliberately not repeated here — the nightly run reports it, and a
+number in prose would be a snapshot that quietly goes stale. Read the file.
+
+The list is the union across `main` and the deploy branches, because one file
+serves every render. An entry a given render does not pull is reported, not
+failed: a branch that has not taken a chart yet has not fixed anything. Run the
+check with `--strict` against a complete render to find entries that genuinely
+can go.
+
+Two entries carry a floating tag rather than a version, so what they resolve to
+can change with no change here: `quay.io/kata-containers/kubectl` and
+`registry.suse.com/bci/bci-base`.
+
 ## VPC endpoint policies
 
 Every interface endpoint, in both `03-infrastructure` and `04-data-and-ai`, limits
