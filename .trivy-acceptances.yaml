@@ -1,16 +1,629 @@
-# Vulnerability findings this installation carries on purpose.
-#
-# CA 9.3 allows a finding to stand under "an acceptance with an expiry date and
-# an exception record". This file is that record. An entry past its date fails
-# the scan rather than lapsing quietly, so an acceptance cannot become
-# permanent by being forgotten.
-#
-# Scope: the nightly image scan only. Terraform misconfigurations live in
-# .trivyignore.yaml, which trivy reads directly.
-#
-#   - id: CVE-2025-00000
-#     images: ["mirror/grafana/"]   # substring match; omit to accept everywhere
-#     expires: 2026-12-31           # YYYY-MM-DD, UTC
-#     owner: platform engineering
-#     statement: why this is carried, and what would close it
-acceptances: []
+# Nightly image scan only; Terraform findings live in .trivyignore.yaml.
+# Entry schema and why every entry needs an expiry: docs/security-baseline.md
+acceptances:
+  # peerpod-ctrl — 42 ids
+  # Commit build pin; no published release is newer.
+  - id: CVE-2026-8286
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-8376
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-8927
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-11822
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-11824
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-13221
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-41992
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-42496
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-42497
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-48962
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-53612
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-53613
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-53614
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-57432
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-57433
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-71199
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-71200
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-84782
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-85091
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-86145
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-89157
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-89161
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-92392
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-103111
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-107364
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-107494
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-109518
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-111497
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-112315
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-112316
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-112317
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-112318
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-112319
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-112320
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-112321
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-112322
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-112323
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-118380
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-119079
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-124709
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-124851
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-136270
+    images: ["peerpod-ctrl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+
+  # cloud-api-adaptor — 24 ids
+  # Same upstream and commit build as peerpod-ctrl.
+  - id: CVE-2026-8376
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-11822
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-11824
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-13221
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-41992
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-42496
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-42497
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-48962
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-53612
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-53613
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-53614
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-57432
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-57433
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-84782
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-85091
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-86145
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-89157
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-89161
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-103111
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-107494
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-109518
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-124709
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-124851
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+  - id: CVE-2026-136270
+    images: ["cloud-api-adaptor"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No published build is newer than this 2026-09-23 commit pin; closed by an upstream rebuild."
+
+  # nginxinc/nginx-unprivileged — 21 ids
+  # Tags share one digest; fixed packages are in no published build.
+  - id: CVE-2026-9947
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-11979
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-85091
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-86138
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-86139
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-86140
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-86142
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-86143
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-86144
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-87636
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-92392
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-107494
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-107891
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-111497
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-113351
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-115506
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-117610
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-118370
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-124709
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-125350
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+  - id: CVE-2026-140044
+    images: ["nginxinc/nginx-unprivileged"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; the fixed packages are in no published build."
+
+  # kiwigrid/k8s-sidecar — 20 ids
+  # 1.30.11 measures worse than the pinned 1.30.0 and 1.30.2.
+  - id: CVE-2024-12797
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2025-3277
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2025-6965
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2025-15467
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2025-26519
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2025-29087
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2025-31115
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2025-69421
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-22184
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-28387
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-28388
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-28389
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-28390
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-31789
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-40200
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-45447
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-84782
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-85091
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-107891
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+  - id: CVE-2026-140044
+    images: ["kiwigrid/k8s-sidecar"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer patch carries more findings than the tags in use."
+
+  # wait4x/wait4x — 3 ids
+  # Newest published tag already.
+  - id: CVE-2026-107494
+    images: ["wait4x/wait4x"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; closed when upstream rebuilds."
+  - id: CVE-2026-124709
+    images: ["wait4x/wait4x"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; closed when upstream rebuilds."
+  - id: CVE-2026-140044
+    images: ["wait4x/wait4x"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Newest published tag already; closed when upstream rebuilds."
+
+  # grafana/grafana — 3 ids
+  # 12.4.17 carries the same findings.
+  - id: CVE-2026-107494
+    images: ["grafana/grafana"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newest patch carries the same findings."
+  - id: CVE-2026-124709
+    images: ["grafana/grafana"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newest patch carries the same findings."
+  - id: CVE-2026-140044
+    images: ["grafana/grafana"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newest patch carries the same findings."
+
+  # library/redis — 3 ids
+  # 7.4.12-alpine carries the same findings.
+  - id: CVE-2026-107494
+    images: ["library/redis"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer minor carries the same findings."
+  - id: CVE-2026-124709
+    images: ["library/redis"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer minor carries the same findings."
+  - id: CVE-2026-140044
+    images: ["library/redis"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Measured: the newer minor carries the same findings."
+
+  # kata-containers/kubectl — 3 ids
+  # Kata peer-pod tooling; no newer build clears these.
+  - id: CVE-2026-107494
+    images: ["kata-containers/kubectl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No newer upstream build clears these; closed by an upstream rebuild."
+  - id: CVE-2026-124709
+    images: ["kata-containers/kubectl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No newer upstream build clears these; closed by an upstream rebuild."
+  - id: CVE-2026-140044
+    images: ["kata-containers/kubectl"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "No newer upstream build clears these; closed by an upstream rebuild."
+
+  # kong gateway — 1 id
+  # Digest-pinned; the ingress controller is a separate image.
+  - id: CVE-2026-136270
+    images: ["public.ecr.aws/docker/library/kong:"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Digest-pinned to the validated gateway version; moving it is gateway work."
