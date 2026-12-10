@@ -57,10 +57,17 @@ Three behaviours are worth knowing before anyone pulls the lever:
   the shift on one zone and start one on the other before that refresh lands, and the
   response holds only the new zone, so the old entry survives until the moment its
   original expiry would have passed. Karpenter then treats **both** zones as shifted
-  and will provision in neither, which on a two-zone cluster is all of it. Wait for a
-  refresh between the cancel and the new shift. Verified against
-  `pkg/providers/arczonalshift/arczonalshift.go` in karpenter-provider-aws; ARC
-  itself forbids two active customer-initiated shifts on one resource.
+  and will provision in neither, which on a two-zone cluster is all of it. A cancelled
+  zone can also reappear on its own around controller startup, where concurrent
+  refreshes race and a response sent before the cancel can land after it.
+
+  Do not treat elapsed time as proof the cache is clear: the line that reports a
+  refresh is logged at debug, and Karpenter runs at the chart's default level here,
+  so there is nothing to read. **Restarting the Karpenter controller is the remedy** —
+  it starts with an empty map and hydrates from current state, so only genuinely
+  active shifts survive. Otherwise the entry clears at its original expiry. Verified
+  against `pkg/providers/arczonalshift/arczonalshift.go` in karpenter-provider-aws;
+  ARC itself forbids two active customer-initiated shifts on one resource.
 
 **Autoshift is deliberately not enabled.** Autoshift hands AWS the trigger and adds
 practice runs that evacuate a *healthy* zone on a schedule, and AWS asks you to
