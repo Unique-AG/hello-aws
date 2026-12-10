@@ -427,6 +427,8 @@ fi
 if [ -z "$BG_USER_ID" ]; then
   warn "Could not create or find ${BREAKGLASS_USER}; no break-glass credential stored"
 else
+  # Every later rotation is checked against this, so it has to outlive the run.
+  info "Record this id with the PAT: BREAKGLASS_USER_ID=${BG_USER_ID}"
   # POST returns code 6 when the member already exists, so only the PUT is
   # authoritative: a stored PAT without IAM_OWNER is worse than none at all.
   api POST "/admin/v1/members" "{\"userId\":\"${BG_USER_ID}\",\"roles\":[\"IAM_OWNER\"]}" >/dev/null 2>&1 || true
