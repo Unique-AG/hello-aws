@@ -11,9 +11,23 @@ environments:
 repositories:
   - name: argo
     url: https://argoproj.github.io/argo-helm
+  - name: bedag
+    url: https://bedag.github.io/helm-charts
 
 releases:
+  # First of all: a pod naming a class that does not exist is rejected by
+  # admission, and argo.yaml sets one on all eight of ArgoCD's own pods.
+  - name: priority-classes
+    createNamespace: true
+    namespace: {{ .Values.self.namespace }}
+    chart: bedag/raw
+    version: 2.0.0
+    values:
+      - {{ .Environment.Name }}/value-overlays/priority-classes/classes.yaml
+
   - name: argo
+    needs:
+      - priority-classes
     createNamespace: true
     namespace: {{ .Values.self.namespace }}
     chart: argo/argo-cd
