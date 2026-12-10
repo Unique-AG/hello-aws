@@ -94,18 +94,6 @@ resource "aws_security_group_rule" "alb_cloudfront_https_egress" {
   security_group_id        = aws_security_group.alb_cloudfront[0].id
 }
 
-resource "aws_security_group_rule" "alb_cloudfront_http_egress" {
-  count = var.enable_ingress_nlb ? 1 : 0
-
-  type                     = "egress"
-  description              = "Allow HTTP outbound to Ingress NLB"
-  from_port                = 80
-  to_port                  = 80
-  protocol                 = "tcp"
-  source_security_group_id = aws_security_group.ingress_nlb[0].id
-  security_group_id        = aws_security_group.alb_cloudfront[0].id
-}
-
 # Internal ALB for CloudFront VPC Origin
 # This ALB forwards traffic to the Ingress NLB
 resource "aws_lb" "cloudfront" {

@@ -98,7 +98,6 @@ aws:
   connectivity:
     accountId: "<CONNECTIVITY_ACCOUNT_ID>"
   nlb:
-    targetGroupHttpArn: "<TARGET_GROUP_HTTP_ARN>"
     targetGroupHttpsArn: "<TARGET_GROUP_HTTPS_ARN>"
   redis:
     url: "<REDIS_URL>"
@@ -195,7 +194,6 @@ FROM_PODVM_AMI_ID=$(yq '.aws.sandbox.podvmAmiId // "<PODVM_AMI_ID>"' "$FROM")
 FROM_PEER_PODS_ROLE_ARN=$(yq '.aws.sandbox.peerPodsRoleArn // "<PEER_PODS_ROLE_ARN>"' "$FROM")
 FROM_EFS_DOCLING_MODELS_ID=$(yq '.aws.efs.doclingModelsId // "<EFS_DOCLING_MODELS_ID>"' "$FROM")
 FROM_CONNECTIVITY_ACCOUNT_ID=$(yq '.aws.connectivity.accountId' "$FROM")
-FROM_TG_HTTP_ARN=$(yq '.aws.nlb.targetGroupHttpArn' "$FROM")
 FROM_TG_HTTPS_ARN=$(yq '.aws.nlb.targetGroupHttpsArn' "$FROM")
 FROM_REDIS_URL=$(yq '.aws.redis.url' "$FROM")
 FROM_BEDROCK_COHERE_PROFILE_ID=$(yq '.aws.bedrock.cohereEmbedV4ProfileId' "$FROM")
@@ -269,7 +267,6 @@ TO_PODVM_AMI_ID=$(yq '.aws.sandbox.podvmAmiId // "<PODVM_AMI_ID>"' "$CONFIG")
 TO_PEER_PODS_ROLE_ARN=$(yq '.aws.sandbox.peerPodsRoleArn // "<PEER_PODS_ROLE_ARN>"' "$CONFIG")
 TO_EFS_DOCLING_MODELS_ID=$(yq '.aws.efs.doclingModelsId // "<EFS_DOCLING_MODELS_ID>"' "$CONFIG")
 TO_CONNECTIVITY_ACCOUNT_ID=$(yq '.aws.connectivity.accountId' "$CONFIG")
-TO_TG_HTTP_ARN=$(yq '.aws.nlb.targetGroupHttpArn' "$CONFIG")
 TO_TG_HTTPS_ARN=$(yq '.aws.nlb.targetGroupHttpsArn' "$CONFIG")
 TO_REDIS_URL=$(yq '.aws.redis.url' "$CONFIG")
 TO_BEDROCK_COHERE_PROFILE_ID=$(yq '.aws.bedrock.cohereEmbedV4ProfileId' "$CONFIG")
@@ -471,9 +468,6 @@ echo "  Redis URL ..."
 replace_all "$FROM_REDIS_URL" "$TO_REDIS_URL"
 
 # 3. Target group ARNs (before region, since ARNs contain region)
-echo "  NLB target group HTTP ARN ..."
-replace_all "$FROM_TG_HTTP_ARN" "$TO_TG_HTTP_ARN"
-
 echo "  NLB target group HTTPS ARN ..."
 replace_all "$FROM_TG_HTTPS_ARN" "$TO_TG_HTTPS_ARN"
 
