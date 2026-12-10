@@ -11,7 +11,7 @@ spec:
           - $values/06-applications/sbx/value-overlays/observability/alloy-config-cm.yaml
     - chart: alloy
       repoURL: https://grafana.github.io/helm-charts
-      targetRevision: 0.12.0
+      targetRevision: 1.16.1
       helm:
         releaseName: alloy
         valueFiles:

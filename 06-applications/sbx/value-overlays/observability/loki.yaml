@@ -71,7 +71,7 @@ gateway:
 memcached:
   image:
     repository: public.ecr.aws/docker/library/memcached
-    tag: 1.6.45-alpine
+    tag: 1.6.46-alpine
 
 memcachedExporter:
   image:
