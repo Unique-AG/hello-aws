@@ -3,7 +3,7 @@
 nameOverride: argo
 global:
   domain: <DOMAIN_BASE>
-  # Reaches all eight of the chart's pods, dex and redis included.
+  # Reaches all of the chart's pods, redis included.
   priorityClassName: unique-platform
   # Through the ECR pull-through cache: the S3 gateway endpoint policy admits
   # ECR's layer bucket, not the upstream registries' own S3 blob stores.
@@ -49,6 +49,11 @@ server:
     - name: azure-identity-token
       mountPath: /var/run/secrets/azure/tokens
       readOnly: true
+# Sign-in goes straight to Entra through configs.cm.oidc.config below, so the
+# bundled connector proxy is never in the path.
+dex:
+  enabled: false
+
 configs:
   params:
     server.basehref: /argo
