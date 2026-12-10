@@ -209,9 +209,16 @@ locals {
 
   # Every caller that may import on a cold cache is held to these. Account-wide,
   # a node could claim a repository name ECR has not issued and fill it itself.
+  # ECR assumes a trailing "/" on a prefix and accepts one in the value, and the
+  # reserved ROOT prefix caches at the registry root, with no prefix segment.
   ecr_pull_through_cache_repository_arns = [
     for prefix in local.ecr_pull_through_cache_prefixes :
-    "arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${prefix}/*"
+    format(
+      "arn:aws:ecr:%s:%s:repository/%s*",
+      var.aws_region,
+      data.aws_caller_identity.current.account_id,
+      prefix == "ROOT" ? "" : "${trimsuffix(prefix, "/")}/",
+    )
   ]
 }
 
