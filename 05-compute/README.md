@@ -52,11 +52,15 @@ Three behaviours are worth knowing before anyone pulls the lever:
 - **A cancelled shift can linger in Karpenter.** Karpenter rebuilds its shift cache
   from the API, but replaces it wholesale only when the API returns *no* shifts;
   otherwise it merges what came back over the old map and never drops an entry that
-  has gone. Cancel one shift while another is still active and the cancelled zone
-  stays marked shifted until the moment its original expiry would have passed, so
-  Karpenter will not provision there even though ARC has already uncordoned it.
-  Cancelling every shift clears it at once. Verified against
-  `pkg/providers/arczonalshift/arczonalshift.go` in karpenter-provider-aws.
+  has gone. Cancelling a shift and leaving it cancelled is therefore safe — the next
+  refresh sees an empty response and clears the cache. Moving a shift is not: cancel
+  the shift on one zone and start one on the other before that refresh lands, and the
+  response holds only the new zone, so the old entry survives until the moment its
+  original expiry would have passed. Karpenter then treats **both** zones as shifted
+  and will provision in neither, which on a two-zone cluster is all of it. Wait for a
+  refresh between the cancel and the new shift. Verified against
+  `pkg/providers/arczonalshift/arczonalshift.go` in karpenter-provider-aws; ARC
+  itself forbids two active customer-initiated shifts on one resource.
 
 **Autoshift is deliberately not enabled.** Autoshift hands AWS the trigger and adds
 practice runs that evacuate a *healthy* zone on a schedule, and AWS asks you to
