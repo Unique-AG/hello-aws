@@ -145,9 +145,17 @@ can change with no change here: `quay.io/kata-containers/kubectl` and
 
 ## What the vulnerability scan covers
 
-Everything the nightly scan finds is reported. A scan **fails** only on a
-finding that is HIGH or CRITICAL, sits in an OS package, has a fixed version,
-and is not carried in [`.trivy-acceptances.yaml`](../.trivy-acceptances.yaml).
+Everything the nightly scan finds is reported. Two things fail it.
+
+A **vulnerability** fails the scan when it is HIGH or CRITICAL, sits in an OS
+package, has a fixed version, and is not covered by an applicable entry in
+[`.trivy-acceptances.yaml`](../.trivy-acceptances.yaml). An acceptance may name
+an `images` list, and then applies only to those; the same CVE can be accepted
+for one image and still fail the scan for another.
+
+A **secret** fails the scan when it is HIGH or CRITICAL, whatever else is true
+of it. Acceptances do not cover secrets at all: a secret in an image has to
+leave the image and be rotated, so there is nothing to carry.
 
 The narrowing is deliberate. An OS package has a newer image to move to; a
 vulnerability compiled into a vendor's Go binary has nowhere to go until that
@@ -167,11 +175,14 @@ credentials the scan does not hold, and a chart that fails to render for any
 other reason drops out the same way. The run names each one; read that list
 before treating a green scan as whole-estate coverage.
 
-**Images an operator builds at runtime.** The scan can only see what a render
-names. The ECK operator image is scanned, but the Elasticsearch cluster it
-creates is declared as a `version:` inside a custom resource, so no render ever
-produces that image reference and it is never scanned. Any component that works
-this way is outside the scan by construction, not by exception.
+**Images an operator builds at runtime.** The inventory is the render plus every
+image entry in [`mirror-artifacts.yaml`](../06-applications/mirror-artifacts.yaml),
+which is read directly because a hand-copied artefact has no chart to render. An
+image in neither is not scanned. The ECK operator image is scanned through the
+render, but the Elasticsearch cluster it creates is declared as a `version:`
+inside a custom resource, so nothing names that image and it is absent from
+both. Any component that works this way is outside the scan by construction,
+not by exception.
 
 ## Pipeline role action set
 
