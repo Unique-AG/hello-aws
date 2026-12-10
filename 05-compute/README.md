@@ -30,7 +30,7 @@ Controller. Nothing moves until someone starts a shift; what the registration bu
 the lever. With a shift active against the cluster ARN, ARC cordons the nodes in the
 named zone, the EndpointSlice controller drops that zone's pod endpoints from
 east-west traffic, and managed node groups stop launching there. Pods are not
-evicted, so capacity returns the moment the shift is cancelled.
+evicted, so capacity returns when the shift is cancelled — with one caveat below.
 
 Three things have to line up, and the IAM grant is only one of them. Karpenter holds
 `arc-zonal-shift:GetManagedResource` conditioned on this cluster's ARN, but it acts on
@@ -39,7 +39,7 @@ so the Karpenter overlay sets it explicitly. Fargate is not covered at all: EKS
 Fargate does not participate in zonal shift, and the sandbox profile's pods simply
 prefer other zones when Fargate itself notices a zonal event.
 
-Two behaviours are worth knowing before anyone pulls the lever:
+Three behaviours are worth knowing before anyone pulls the lever:
 
 - **The endpoint fail-safe.** If a workload has *all* of its endpoints in the shifted
   zone, EKS keeps sending traffic to them rather than leaving the service with none.
@@ -49,6 +49,14 @@ Two behaviours are worth knowing before anyone pulls the lever:
   so a pod that restarts during a shift has to land elsewhere, and an EBS volume
   cannot follow it across a zone boundary. A store that was serving happily stays down
   until the shift is cancelled.
+- **A cancelled shift can linger in Karpenter.** Karpenter rebuilds its shift cache
+  from the API, but replaces it wholesale only when the API returns *no* shifts;
+  otherwise it merges what came back over the old map and never drops an entry that
+  has gone. Cancel one shift while another is still active and the cancelled zone
+  stays marked shifted until the moment its original expiry would have passed, so
+  Karpenter will not provision there even though ARC has already uncordoned it.
+  Cancelling every shift clears it at once. Verified against
+  `pkg/providers/arczonalshift/arczonalshift.go` in karpenter-provider-aws.
 
 **Autoshift is deliberately not enabled.** Autoshift hands AWS the trigger and adds
 practice runs that evacuate a *healthy* zone on a schedule, and AWS asks you to
