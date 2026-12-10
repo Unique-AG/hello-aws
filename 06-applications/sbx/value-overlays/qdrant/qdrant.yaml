@@ -5,7 +5,7 @@ replicaCount: 1
 image:
   # Not on a registry the cluster can reach; mirrored by mirror-artifacts.yaml.
   repository: <ECR_REGISTRY_THIRDPARTY_BARE>/mirror/qdrant/qdrant
-  tag: v1.20.3
+  tag: v1.14.1
   useUnprivilegedImage: true
 
 # nodeSelector removed - sbx nodes don't have these labels
