@@ -65,7 +65,10 @@ Three behaviours are worth knowing before anyone pulls the lever:
   refresh is logged at debug, and Karpenter runs at the chart's default level here,
   so there is nothing to read. **Restarting the Karpenter controller is the remedy** —
   it starts with an empty map and hydrates from current state, so only genuinely
-  active shifts survive. Otherwise the entry clears at its original expiry. Verified
+  active shifts survive. Until that first read succeeds the map is empty and every
+  zone reads as unshifted, so check the controller logged no
+  `failed to hydrate zonal shift cache`; that one is an error and does show at the
+  default level. Otherwise the entry clears at its original expiry. Verified
   against `pkg/providers/arczonalshift/arczonalshift.go` in karpenter-provider-aws;
   ARC itself forbids two active customer-initiated shifts on one resource.
 
