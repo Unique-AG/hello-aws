@@ -14,7 +14,9 @@
 #     scripts/mint-breakglass-pat.sh <env> [--check]
 #
 #   BREAKGLASS_USER_ID is required once the account exists; the run that
-#   creates it prints the value to record.
+#   creates it prints the value to record. An installation bootstrapped before
+#   that, run --check: it writes nothing and reports the id to confirm against
+#   the account that already holds IAM_OWNER.
 #   scripts/mint-breakglass-pat.sh <env>            # reads the PAT from stdin
 #
 #   --check  report what exists and what would change; write nothing
@@ -129,10 +131,15 @@ BG_USER_ID=$(echo "$BG_SEARCH" | jq -r '.result[0].userId // empty')
 # BREAKGLASS_USER_ID is the server's own id for the account, recorded when this
 # script created it, and IAM_OWNER is granted only to that id.
 if [ -n "$BG_USER_ID" ]; then
-  [ -n "${BREAKGLASS_USER_ID:-}" ] \
-    || error "Set BREAKGLASS_USER_ID to the id recorded when ${BREAKGLASS_USER} was created; refusing to grant IAM_OWNER on a lookup alone"
-  [ "$BG_USER_ID" = "$BREAKGLASS_USER_ID" ] \
-    || error "${BREAKGLASS_USER} resolves to ${BG_USER_ID}, not the recorded BREAKGLASS_USER_ID; refusing to grant IAM_OWNER. Inspect the account before re-running."
+  if [ -z "${BREAKGLASS_USER_ID:-}" ]; then
+    # --check writes nothing, so it can report the id an older install never
+    # recorded. The account already holding IAM_OWNER below is the one to trust.
+    $CHECK || error "Set BREAKGLASS_USER_ID to the id recorded when ${BREAKGLASS_USER} was created; refusing to grant IAM_OWNER on a lookup alone. Re-run with --check to read the id and confirm it against the IAM_OWNER member list."
+    warn "BREAKGLASS_USER_ID is not set. ${BREAKGLASS_USER} resolves to ${BG_USER_ID}; record it only if the membership reported below shows it already holds IAM_OWNER."
+  else
+    [ "$BG_USER_ID" = "$BREAKGLASS_USER_ID" ] \
+      || error "${BREAKGLASS_USER} resolves to ${BG_USER_ID}, not the recorded BREAKGLASS_USER_ID; refusing to grant IAM_OWNER. Inspect the account before re-running."
+  fi
   [ "$(echo "$BG_SEARCH" | jq '(.result // []) | length')" = "1" ] \
     || error "More than one user is named ${BREAKGLASS_USER}; refusing to choose one to hold IAM_OWNER"
   echo "$BG_SEARCH" | jq -e '.result[0].machine' >/dev/null 2>&1 \
