@@ -73,6 +73,7 @@ releases:
   # First: a pod naming a class that does not exist is rejected by admission,
   # and 14 overlays name one. ArgoCD is not in this path to create them.
   - name: priority-classes
+    namespace: unique
     chart: bedag/raw
     version: 2.0.0
     labels:
