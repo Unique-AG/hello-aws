@@ -221,7 +221,16 @@ SOURCE_ERR=$(mktemp)
 trap 'rm -f "$SOURCE_ERR" "$AWS_ERR"' EXIT
 reason() {
   local line; line=$(head -1 "$SOURCE_ERR")
-  if [[ -n "${1:-}" ]]; then line=${line//"$1"/op://<redacted>}; fi
+  if [[ -n "${1:-}" ]]; then
+    line=${line//"$1"/op://<redacted>}
+    # The CLI also names the vault, item or field in prose, with no op:// in
+    # the message for the pattern below to match on.
+    local -a segs; local seg
+    IFS=/ read -ra segs <<<"${1#op://}"
+    for seg in "${segs[@]}"; do
+      [[ ${#seg} -ge 2 ]] && line=${line//"$seg"/<redacted>}
+    done
+  fi
   sed -E 's#op://[^[:space:]"'"'"']*#op://<redacted>#g' <<<"$line"
 }
 
