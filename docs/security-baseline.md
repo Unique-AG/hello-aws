@@ -159,6 +159,21 @@ substring rather than a whole name, so `mirror/grafana/` covers every image
 beneath it — convenient for a base-image finding, and wider than it looks. The
 same CVE can be accepted for one image and still fail the scan for another.
 
+An entry carries five fields:
+
+```yaml
+  - id: CVE-2025-00000
+    images: ["mirror/grafana/"]   # substring match; omit to accept everywhere
+    expires: 2026-12-31           # YYYY-MM-DD, UTC
+    owner: platform engineering
+    statement: why this is carried, and what would close it
+```
+
+The expiry is not optional. CA 9.3 allows a finding to stand under "an
+acceptance with an expiry date and an exception record", and this file is that
+record — an entry past its date fails the scan rather than lapsing quietly, so
+an acceptance cannot become permanent by being forgotten.
+
 A **secret** fails the scan when it is HIGH or CRITICAL, whatever else is true
 of it. Acceptances do not cover secrets at all: a secret in an image has to
 leave the image and be rotated, so there is nothing to carry.
