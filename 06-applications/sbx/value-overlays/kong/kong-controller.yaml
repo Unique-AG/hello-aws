@@ -78,6 +78,9 @@ gateway:
   #   lifecycle: persistent
   proxy:
     type: ClusterIP
+    # The gateway serves TLS only; no listener and no target group on 80.
+    http:
+      enabled: false
     tls:
       appProtocol: "https"
   plugins:
@@ -112,16 +115,6 @@ gateway:
     portal:
       enabled: false
   extraObjects:
-    - apiVersion: elbv2.k8s.aws/v1beta1
-      kind: TargetGroupBinding
-      metadata:
-        name: kong-proxy-http
-      spec:
-        serviceRef:
-          name: kong-gateway-proxy
-          port: 80
-        targetGroupARN: arn:aws:elasticloadbalancing:us-east-1:217381566492:targetgroup/uq-dogfood-x-use1-ing-http/6c196a801484bb2f
-        targetType: ip
     - apiVersion: elbv2.k8s.aws/v1beta1
       kind: TargetGroupBinding
       metadata:

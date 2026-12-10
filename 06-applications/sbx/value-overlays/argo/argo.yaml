@@ -3,8 +3,12 @@
 nameOverride: argo
 global:
   domain: hello.aws.unique.dev
-  # Reaches all eight of the chart's pods, dex and redis included.
+  # Reaches all of the chart's pods, redis included.
   priorityClassName: unique-platform
+  # Chart 10 switches these on by default. Holding them off keeps today's
+  # traffic behaviour; admitting them is a separate change.
+  networkPolicy:
+    create: false
   # Through the ECR pull-through cache: the S3 gateway endpoint policy admits
   # ECR's layer bucket, not the upstream registries' own S3 blob stores.
   image:
@@ -49,6 +53,11 @@ server:
     - name: azure-identity-token
       mountPath: /var/run/secrets/azure/tokens
       readOnly: true
+# Sign-in goes straight to Entra through configs.cm.oidc.config below, so the
+# bundled connector proxy is never in the path.
+dex:
+  enabled: false
+
 configs:
   params:
     server.basehref: /argo
