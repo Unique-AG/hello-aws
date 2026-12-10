@@ -227,9 +227,11 @@ reason() {
     # the message for the pattern below to match on.
     local -a segs; local seg
     IFS=/ read -ra segs <<<"${1#op://}"
-    for seg in "${segs[@]}"; do
+    # Longest first: a component that is a substring of another would otherwise
+    # break the longer match and leave the rest of that name in the line.
+    while IFS= read -r seg; do
       [[ ${#seg} -ge 2 ]] && line=${line//"$seg"/<redacted>}
-    done
+    done < <(printf '%s\n' "${segs[@]}" | awk '{ print length"\t"$0 }' | sort -rn | cut -f2-)
   fi
   sed -E 's#op://[^[:space:]"'"'"']*#op://<redacted>#g' <<<"$line"
 }
