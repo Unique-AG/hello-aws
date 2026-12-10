@@ -8,9 +8,9 @@ artifacts:
     target: mirror/kong/kubernetes-ingress-controller:3.4.4
 
   # The overlay sets useUnprivilegedImage, so the chart appends -unprivileged.
-  - source: qdrant/qdrant:v1.13.1-unprivileged
-    digest: sha256:56653f354e8781ff19b68a46b5704eb7fc65c0ee11849e27efd598863d3d08f1
-    target: mirror/qdrant/qdrant:v1.13.1-unprivileged
+  - source: qdrant/qdrant:v1.20.3-unprivileged
+    digest: sha256:0a1e0b01002a7d5d4f5f4d8a6e04ab2df7ae42f796ff1483e2dfc4b8c2aa0dc3
+    target: mirror/qdrant/qdrant:v1.20.3-unprivileged
 
   # The chart's operator images. Bitnami moved these to bitnamilegacy on Docker Hub,
   # which the cluster cannot reach, and there is no docker.io pull-through rule.
