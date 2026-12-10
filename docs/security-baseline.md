@@ -145,13 +145,19 @@ can change with no change here: `quay.io/kata-containers/kubectl` and
 
 ## What the vulnerability scan covers
 
-Everything the nightly scan finds is reported. Two things fail it.
+Everything the nightly scan finds is reported. Three things fail it, and the
+first runs before any finding is looked at: an entry in
+[`.trivy-acceptances.yaml`](../.trivy-acceptances.yaml) **past its expiry date**
+fails the scan on its own, so an acceptance cannot lapse quietly into a
+permanent one. A run that fails with no findings reported is this.
 
 A **vulnerability** fails the scan when it is HIGH or CRITICAL, sits in an OS
 package, has a fixed version, and is not covered by an applicable entry in
 [`.trivy-acceptances.yaml`](../.trivy-acceptances.yaml). An acceptance may name
-an `images` list, and then applies only to those; the same CVE can be accepted
-for one image and still fail the scan for another.
+an `images` list, and then applies only to those. Each entry is matched as a
+substring rather than a whole name, so `mirror/grafana/` covers every image
+beneath it — convenient for a base-image finding, and wider than it looks. The
+same CVE can be accepted for one image and still fail the scan for another.
 
 A **secret** fails the scan when it is HIGH or CRITICAL, whatever else is true
 of it. Acceptances do not cover secrets at all: a secret in an image has to
