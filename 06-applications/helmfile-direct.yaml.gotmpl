@@ -11,6 +11,9 @@
 #   1. Run configure-instance.sh to replace placeholders
 #   2. Create the namespace:  kubectl create namespace unique
 #   3. Install CRDs that helm won't manage (Gateway API, etc.)
+#   4. Sync priority-classes first — most overlays name a class, and a pod
+#      naming one that does not exist is rejected:
+#        helmfile -e sbx -f helmfile-direct.yaml.gotmpl -l name=priority-classes sync
 #
 # Usage:
 #   cd 06-applications
@@ -67,6 +70,16 @@ repositories:
 # SYSTEM TIER — deploy first
 # ─────────────────────────────────────────────
 releases:
+  # First: a pod naming a class that does not exist is rejected by admission,
+  # and 14 overlays name one. ArgoCD is not in this path to create them.
+  - name: priority-classes
+    namespace: unique
+    chart: bedag/raw
+    version: 2.0.0
+    labels:
+      tier: system
+    values:
+      - {{ .Values.env }}/value-overlays/priority-classes/classes.yaml
 
   # ── storage-class ──────────────────────────
   - name: storage-class-gp3
