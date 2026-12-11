@@ -76,17 +76,8 @@ resource "aws_security_group" "management_server" {
   }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "management_server_ssh" {
-  for_each = toset(var.enable_secondary_cidr ? [aws_vpc.main.cidr_block, local.secondary_cidr] : [aws_vpc.main.cidr_block])
-
-  security_group_id = aws_security_group.management_server.id
-  description       = "SSH from VPC (Session Manager port forwarding)"
-  from_port         = 22
-  to_port           = 22
-  ip_protocol       = "tcp"
-  cidr_ipv4         = each.value
-}
-
+# No inbound rule: Session Manager reaches this instance through the agent's
+# outbound channel, port forwarding included, so nothing dials in.
 resource "aws_vpc_security_group_egress_rule" "management_server_to_vpc" {
   for_each = toset(var.enable_secondary_cidr ? [aws_vpc.main.cidr_block, local.secondary_cidr] : [aws_vpc.main.cidr_block])
 
