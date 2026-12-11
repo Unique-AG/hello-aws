@@ -100,7 +100,8 @@ Node groups are defined via the `eks_node_groups` variable (a map of pool config
 
 - Each pool supports configurable instance types, capacity type (ON_DEMAND/SPOT), disk size, scaling limits, labels, and taints
 - Pool names become the node group suffix: `{naming-id}-{pool-name}`
-- Node IAM role includes `AmazonEKSWorkerNodePolicy`, `AmazonEKS_CNI_Policy`, `AmazonEC2ContainerRegistryReadOnly`, plus an inline policy for `ecr:BatchImportUpstreamImage` and `ecr:CreateRepository` (pull-through cache)
+- Node IAM role includes `AmazonEKSWorkerNodePolicy` and `AmazonEC2ContainerRegistryReadOnly`
+  (`AmazonEKS_CNI_Policy` sits on a separate role reached by Pod Identity, not here), plus an inline policy for `ecr:BatchImportUpstreamImage` and `ecr:CreateRepository` (pull-through cache)
 
 ### EKS Addons
 
@@ -316,7 +317,7 @@ This compute layer provides only the **AWS Load Balancer Controller IAM role** (
 - **Cluster**: Private endpoint, KMS-encrypted secrets, API-only auth mode, 5 control plane log types, registered with ARC for zonal shift (autoshift off)
 - **Access Entries**: Management server (cluster admin) + SandboxAdministrator (sbx-only, cluster admin)
 - **Security Groups**: Cluster SG (443 from VPC endpoints, nodes, management server; NLB if present) + Nodes SG (standalone rules: self, VPC CIDR, cluster) and the workload identity SG from 03 (`workload_security_group_id`), both attached via launch template
-- **Launch Template**: Per node group — attaches the nodes SG and 03's workload identity SG, encrypted gp3 EBS (KMS), IMDSv2 enforced (hop limit 2)
+- **Launch Template**: Per node group — attaches the nodes SG and 03's workload identity SG, encrypted gp3 EBS (KMS), IMDSv2 enforced (hop limit 1)
 - **CloudWatch Log Group**: `/aws/eks/eks-{naming-id}/cluster`, KMS-encrypted, configurable retention
 
 ### EKS Node Groups
