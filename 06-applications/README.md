@@ -265,7 +265,7 @@ All parameters in `<env>/instance-config.yaml`:
     ├── instance-config.yaml         # (gitignored) Real values for this env
     ├── apps/
     │   ├── system/                   # System app specs (23 apps)
-    │   ├── chat/                     # Chat app specs (21 apps)
+    │   ├── chat/                     # Chat app specs (22 apps)
     │   └── conduct/                  # Conduct sandbox app specs (6 apps)
     ├── charts/
     │   ├── backend-service/          # Local Helm chart for backend services
@@ -374,7 +374,7 @@ A later push to the deploy branch also clears it, since a new revision starts a 
 | tempo | false | Distributed tracing backend |
 | zitadel | false | Identity provider (ExternalSecrets for DB credentials) |
 
-### Chat Applications (21)
+### Chat Applications (22)
 
 All chat apps have `autoSync: false`. They include:
 
@@ -386,7 +386,8 @@ client-insights-exporter
 
 **Web Apps:** chat, admin, knowledge-upload, theme
 
-**Data:** rabbitmq (cluster instance), qdrant (vector database), litellm (LLM gateway + embedding proxy)
+**Data:** rabbitmq (cluster instance), rabbitmq-tls (the broker's certificates), qdrant
+(vector database), litellm (LLM gateway + embedding proxy)
 
 ### Conduct Applications (6)
 
