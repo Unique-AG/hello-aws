@@ -11,9 +11,36 @@ recorded against it.
 
 ## What is measured
 
-One scenario today: **chat**. A question is submitted through the gateway and
-the clock stops when its answer is complete — the same round trip a person
-waits through. `e2e/load/chat.js` drives it with k6.
+Five scenarios, each its own k6 suite under `e2e/load/`, selected by the
+`suite` input on `load-test.yaml`. The release gate drives **chat** alone; the
+others are for the quarterly run.
+
+| Suite | What it drives | Clock stops when |
+|---|---|---|
+| `chat` | A question through the gateway | The answer is complete |
+| `ingestion` | Reserve, upload, finalize, index | A chunk exists — searchable, not merely accepted |
+| `retrieval` | Search at the retrieval service | The hits come back |
+| `agent` | An agent turn that uses tools | The ANSWER segment completes |
+| `model` | Calls through the model gateway | The completion returns |
+
+Each ends in the same PASS/FAIL verdict and writes the same `load-summary.json`,
+so one reader handles every scenario's evidence.
+
+Two of them refuse to pass on a technicality the others cannot hit:
+
+- **Ingestion** waits for a chunk, not for a finished state. A document can be
+  marked ingested and still not be findable, and findable is the promise.
+- **Agent** fails a turn that answered with no intermediate step. That is a
+  plain completion, not an agent run, and letting it pass would mean the
+  scenario silently stopped testing tools.
+
+Each suite carries its own default arrival rate, because a rate that suits chat
+(6/min) would barely exercise retrieval (60/min) and would overwhelm ingestion
+(3/min). The quarterly run overrides them to 1.5x the quarter's production peak.
+
+The thresholds below are defaults in code. The quarterly run takes its numbers
+from the performance-targets page instead, passed in as `LOAD_TARGET_*`, and the
+evidence records which source was used in `targets_source`.
 
 The measurement is deliberately conservative at both ends:
 
@@ -33,7 +60,8 @@ one measures.
 
 ## The pass rule
 
-A run is a PASS only when **all five** hold:
+A run is a PASS only when **all five** hold. The defaults below are chat's;
+every suite applies the same five rules against its own targets:
 
 | Check | Default | Why it is there |
 |---|---|---|
