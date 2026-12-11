@@ -19,6 +19,23 @@ clusterOperator:
 
 msgTopologyOperator:
   priorityClassName: unique-platform
+  # Enabling tls on the broker also opens the HTTPS management port, which this
+  # operator prefers; untrusted, User and Permission reconciliation then fails.
+  extraVolumes:
+    - name: rabbitmq-ca
+      secret:
+        secretName: rabbitmq-ca-tls
+        # Absent until the certificate app syncs; without this the operator
+        # would not start while waiting for it.
+        optional: true
+        items:
+          - key: ca.crt
+            path: rabbitmq-ca.crt
+  extraVolumeMounts:
+    - name: rabbitmq-ca
+      mountPath: /etc/ssl/certs/rabbitmq-ca.crt
+      subPath: rabbitmq-ca.crt
+      readOnly: true
   image:
     registry: <ECR_REGISTRY_THIRDPARTY_BARE>
     repository: mirror/bitnamilegacy/rmq-messaging-topology-operator
