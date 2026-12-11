@@ -71,12 +71,6 @@ variable "enable_managed_grafana" {
 }
 
 # Bedrock
-variable "enable_bedrock_logging" {
-  description = "Enable Bedrock model invocation logging to CloudWatch Logs"
-  type        = bool
-  default     = true
-}
-
 variable "bedrock_geo_prefix" {
   description = "Prefix of the system cross-region inference profiles: us, eu, apac or global. Null derives it from aws_region."
   type        = string

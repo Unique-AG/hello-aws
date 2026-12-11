@@ -2,8 +2,6 @@
 # Model access is controlled at the organization level via SCPs
 
 resource "aws_cloudwatch_log_group" "bedrock_logs" {
-  count = var.enable_bedrock_logging ? 1 : 0
-
   name              = "${module.naming.log_group_prefix}/bedrock/model-invocations"
   retention_in_days = max(var.cloudwatch_log_retention_days, 365)
   kms_key_id        = local.infrastructure.kms_key_cloudwatch_logs_arn
@@ -15,8 +13,6 @@ resource "aws_cloudwatch_log_group" "bedrock_logs" {
 }
 
 data "aws_iam_policy_document" "bedrock_logging_assume" {
-  count = var.enable_bedrock_logging ? 1 : 0
-
   statement {
     effect  = "Allow"
     actions = ["sts:AssumeRole"]
@@ -41,12 +37,10 @@ data "aws_iam_policy_document" "bedrock_logging_assume" {
 }
 
 resource "aws_iam_role" "bedrock_logging" {
-  count = var.enable_bedrock_logging ? 1 : 0
-
   name = "role-${module.naming.id}-bedrock-logging"
 
   permissions_boundary = local.permissions_boundary
-  assume_role_policy   = data.aws_iam_policy_document.bedrock_logging_assume[0].json
+  assume_role_policy   = data.aws_iam_policy_document.bedrock_logging_assume.json
 
   tags = {
     Name = "role-${module.naming.id}-bedrock-logging"
@@ -54,36 +48,36 @@ resource "aws_iam_role" "bedrock_logging" {
 }
 
 data "aws_iam_policy_document" "bedrock_logging" {
-  count = var.enable_bedrock_logging ? 1 : 0
-
   statement {
     effect = "Allow"
     actions = [
       "logs:CreateLogStream",
       "logs:PutLogEvents",
     ]
-    resources = ["${aws_cloudwatch_log_group.bedrock_logs[0].arn}:log-stream:*"]
+    resources = ["${aws_cloudwatch_log_group.bedrock_logs.arn}:log-stream:*"]
   }
 }
 
 resource "aws_iam_role_policy" "bedrock_logging" {
-  count = var.enable_bedrock_logging ? 1 : 0
-
   name   = "policy-${module.naming.id}-bedrock-logging"
-  role   = aws_iam_role.bedrock_logging[0].id
-  policy = data.aws_iam_policy_document.bedrock_logging[0].json
+  role   = aws_iam_role.bedrock_logging.id
+  policy = data.aws_iam_policy_document.bedrock_logging.json
 }
 
 resource "aws_bedrock_model_invocation_logging_configuration" "main" {
-  count = var.enable_bedrock_logging ? 1 : 0
-
   logging_config {
     cloudwatch_config {
-      log_group_name = aws_cloudwatch_log_group.bedrock_logs[0].name
-      role_arn       = aws_iam_role.bedrock_logging[0].arn
+      log_group_name = aws_cloudwatch_log_group.bedrock_logs.name
+      role_arn       = aws_iam_role.bedrock_logging.arn
     }
 
-    text_data_delivery_enabled = true
+    # Metadata only: time, request id, caller, model or profile and token
+    # counts are logged; prompts and answers are not. The provider has no
+    # audio setting, and AWS includes that one only when it is set.
+    text_data_delivery_enabled      = false
+    image_data_delivery_enabled     = false
+    embedding_data_delivery_enabled = false
+    video_data_delivery_enabled     = false
   }
 
   depends_on = [
@@ -123,4 +117,29 @@ resource "aws_bedrock_inference_profile" "model" {
 
 data "aws_bedrock_foundation_models" "available" {
   by_provider = "Amazon"
+}
+
+# These were created behind a count, so their addresses carried an index.
+# Terraform does detect that on its own for a single instance, and these say so
+# anyway: the one address here that must not be rebuilt is a log group holding
+# the record this configuration exists to keep, and that is worth stating
+# rather than leaving to a behaviour nobody can see in the diff.
+moved {
+  from = aws_cloudwatch_log_group.bedrock_logs[0]
+  to   = aws_cloudwatch_log_group.bedrock_logs
+}
+
+moved {
+  from = aws_iam_role.bedrock_logging[0]
+  to   = aws_iam_role.bedrock_logging
+}
+
+moved {
+  from = aws_iam_role_policy.bedrock_logging[0]
+  to   = aws_iam_role_policy.bedrock_logging
+}
+
+moved {
+  from = aws_bedrock_model_invocation_logging_configuration.main[0]
+  to   = aws_bedrock_model_invocation_logging_configuration.main
 }
