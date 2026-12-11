@@ -365,3 +365,12 @@ variable "slack_alert_channel_id" {
   type        = string
   default     = ""
 }
+
+# Appended rather than filed beside the other management-server variables:
+# checkov stops evaluating a security group rule in alb-cloudfront.tf when a
+# variable is declared mid-file here, losing five checks with no warning.
+variable "management_server_replace_token" {
+  description = "Bumped by the scheduled run to replace the management server on a cadence. Any changed value replaces it; the value itself carries no meaning."
+  type        = string
+  default     = ""
+}

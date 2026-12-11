@@ -1,0 +1,134 @@
+name: '[tf] Management server image'
+
+# CA 9.5 asks that the management server be replaced at least every 21 days,
+# and sooner when the parameter names a newer image. The image is pinned,
+# because following the latest-AL2023 pointer planned a replacement every time
+# Amazon republished and that held every advance of every layer.
+#
+# So this proposes a replacement every run, not only when the image moves: a
+# pin nobody moves is an instance nobody replaces. The replacement waits on the
+# pull request being merged, which is what keeps it deliberate — and what means
+# one left open for a week breaks the 21 days.
+on:
+  schedule:
+    # Fortnightly, inside the 21 days the control allows, and clear of the
+    # nightly jobs.
+    - cron: '41 4 */14 * *'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: write
+  pull-requests: write
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  TFVARS: 03-infrastructure/terraform/environments/sbx/00-config.auto.tfvars
+  PARAM: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+jobs:
+  refresh:
+    name: 'propose the current image'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: management-server-refresh
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          # Reading one public AWS-managed parameter; the read-only role suffices.
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN || secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Compare the pin with the parameter
+        id: compare
+        run: |
+          set -euo pipefail
+          current=$(aws ssm get-parameter --name "$PARAM" --query 'Parameter.Value' --output text)
+          pinned=$(grep -oE 'ami-[0-9a-f]+' "$TFVARS" | head -1)
+          # The token is what forces a replacement when the image has not
+          # moved. Its value carries no meaning beyond being different.
+          token=$(date -u +%Y-%m-%d)
+          {
+            echo "pinned=$pinned"
+            echo "current=$current"
+            echo "token=$token"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$current" = "$pinned" ]; then
+            {
+              echo "moved=false"
+              echo "name=unchanged"
+            } >> "$GITHUB_OUTPUT"
+            echo "::notice::the pin is the current image ($pinned); proposing a replacement on the token alone"
+          else
+            echo "moved=true" >> "$GITHUB_OUTPUT"
+            # The name is for the reader of the pull request, not for the plan.
+            name=$(aws ec2 describe-images --image-ids "$current" \
+              --query 'Images[0].Name' --output text 2>/dev/null || echo unknown)
+            echo "name=$name" >> "$GITHUB_OUTPUT"
+            echo "::notice::the parameter names $current ($name); the pin is $pinned"
+          fi
+
+      - name: Move the pin and the token
+        env:
+          CURRENT: ${{ steps.compare.outputs.current }}
+          BUILD: ${{ steps.compare.outputs.name }}
+          TOKEN: ${{ steps.compare.outputs.token }}
+          MOVED: ${{ steps.compare.outputs.moved }}
+        run: |
+          set -euo pipefail
+          if [ "$MOVED" = "true" ]; then
+            # The identifier and the comment naming the build it is; the AMI
+            # name already reads al2023-ami-<version>-kernel-<n>.
+            sed -i -E "s|ami-[0-9a-f]+\" #.*|${CURRENT}\" # ${BUILD}|" "$TFVARS"
+          fi
+          sed -i -E "s|^(management_server_replace_token[[:space:]]*=[[:space:]]*).*|\\1\"${TOKEN}\"|" "$TFVARS"
+          grep -nE 'management_server_(ami|replace_token)' "$TFVARS"
+          if git diff --quiet -- "$TFVARS"; then
+            echo "::error::nothing changed; the token should always move."
+            exit 1
+          fi
+
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PINNED: ${{ steps.compare.outputs.pinned }}
+          CURRENT: ${{ steps.compare.outputs.current }}
+          BUILD: ${{ steps.compare.outputs.name }}
+          TOKEN: ${{ steps.compare.outputs.token }}
+          MOVED: ${{ steps.compare.outputs.moved }}
+        run: |
+          set -euo pipefail
+          branch="chore/management-server-${TOKEN}"
+          open=$(gh pr list --head "$branch" --state open --json number --jq 'length')
+          if [ "$open" != "0" ]; then
+            echo "::notice::a pull request from this run is already open"
+            exit 0
+          fi
+          if [ "$MOVED" = "true" ]; then
+            title='chore(infrastructure): take the management server to the current image'
+            why="Amazon has published a newer Amazon Linux 2023 build than the pin, and the scheduled replacement is due."
+          else
+            title='chore(infrastructure): replace the management server on schedule'
+            why="The pinned image is still the current one. This replaces the instance anyway, which is what the baseline asks for: a pin nobody moves is an instance nobody replaces."
+          fi
+          # printf rather than a heredoc: the body must reach git and gh with no
+          # leading indentation, or the table renders as a code block.
+          printf '%s\n\n%s\n' "$title" "$why" > /tmp/commit.txt
+          printf '%s\n\n%s\n%s\n%s\n%s\n%s\n\n%s\n' \
+            "$why" \
+            "| | |" "|---|---|" \
+            "| pinned | \`${PINNED}\` |" \
+            "| current | \`${CURRENT}\` |" \
+            "| replace token | \`${TOKEN}\` |" \
+            "Merging this replaces the management server; until it is merged, nothing has been replaced. The schedule leaves roughly a week of margin inside the window the baseline allows, so one of these left open for longer is itself the thing that breaks it." \
+            > /tmp/body.md
+          git config user.name  'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git checkout -b "$branch"
+          git add "$TFVARS"
+          git commit -F /tmp/commit.txt
+          git push -u origin "$branch"
+          gh pr create --base main --head "$branch" --title "$title" --body-file /tmp/body.md
