@@ -124,12 +124,22 @@ resource "aws_instance" "management_server" {
   # User data for initial setup
   # Reads from user-data/management-server.sh and substitutes the hostname variable
   user_data = base64encode(
-    replace(
-      file("${path.module}/user-data/management-server.sh"),
-      "$${hostname}",
-      "${module.naming.id}-management"
-    )
+    join("\n", [
+      replace(
+        file("${path.module}/user-data/management-server.sh"),
+        "$${hostname}",
+        "${module.naming.id}-management"
+      ),
+      # CA 9.5 wants this instance replaced on a cadence, not only when the
+      # image moves. The scheduled run bumps this token either way.
+      "# replace-token: ${var.management_server_replace_token}",
+    ])
   )
+
+  # Without this a changed script updates the attribute and never reaches the
+  # running instance, so neither the token nor an edit to the script would
+  # replace anything.
+  user_data_replace_on_change = true
 
   # Enable detailed monitoring
   monitoring = var.management_server_monitoring
