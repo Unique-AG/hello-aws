@@ -14,9 +14,10 @@ import {
 const RATE_PER_MINUTE = Number(opt('LOAD_RATE_PER_MINUTE', '60'));
 const DURATION = opt('LOAD_DURATION', '10m');
 
-const TARGET_P95_MS = Number(opt('LOAD_TARGET_P95_MS', '2000'));
-const TARGET_P99_MS = Number(opt('LOAD_TARGET_P99_MS', '5000'));
-const TARGET_ERROR_RATE = Number(opt('LOAD_TARGET_ERROR_RATE', '0.01'));
+const TARGET_P95_MS = Number(opt('LOAD_TARGET_P95_MS', '1000'));
+const TARGET_P99_MS = Number(opt('LOAD_TARGET_P99_MS', '2500'));
+// Tighter than the other scenarios: retrieval is a step inside them.
+const TARGET_ERROR_RATE = Number(opt('LOAD_TARGET_ERROR_RATE', '0.005'));
 
 const REQUEST_TIMEOUT_MS = Number(opt('LOAD_REQUEST_TIMEOUT_MS', '30000'));
 // COMBINED exercises both the vector store and full-text, which is what the

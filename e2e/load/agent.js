@@ -16,9 +16,13 @@ import {
 const RATE_PER_MINUTE = Number(opt('LOAD_RATE_PER_MINUTE', '4'));
 const DURATION = opt('LOAD_DURATION', '10m');
 
-const TARGET_P95_MS = Number(opt('LOAD_TARGET_P95_MS', '60000'));
-const TARGET_P99_MS = Number(opt('LOAD_TARGET_P99_MS', '120000'));
-const TARGET_ERROR_RATE = Number(opt('LOAD_TARGET_ERROR_RATE', '0.01'));
+// Per step, not per turn: a turn of twelve quick steps and one long stall
+// passes a turn threshold and fails the target that matters.
+const TARGET_P95_MS = Number(opt('LOAD_TARGET_P95_MS', '20000'));
+const TARGET_P99_MS = Number(opt('LOAD_TARGET_P99_MS', '45000'));
+const TARGET_ERROR_RATE = Number(opt('LOAD_TARGET_ERROR_RATE', '0.02'));
+// The turn as a whole is reported but not gated; no target governs it.
+const REPORT_TURN_P95_MS = Number(opt('LOAD_REPORT_TURN_P95_MS', '180000'));
 
 const TURN_TIMEOUT_MS = Number(opt('LOAD_TURN_TIMEOUT_MS', '180000'));
 const POLL_INTERVAL_MS = Number(opt('LOAD_POLL_INTERVAL_MS', '1000'));
@@ -46,7 +50,7 @@ const completions = new Counter('agent_completions');
 export const options = {
   scenarios: arrivalScenario('agent', RATE_PER_MINUTE, DURATION, TURN_TIMEOUT_MS),
   thresholds: {
-    agent_turn_ms: [`p(95)<${TARGET_P95_MS}`, `p(99)<${TARGET_P99_MS}`],
+    agent_step_ms: [`p(95)<${TARGET_P95_MS}`, `p(99)<${TARGET_P99_MS}`],
     agent_failures: [`rate<${TARGET_ERROR_RATE}`],
     dropped_iterations: ['count==0'],
   },
@@ -164,7 +168,7 @@ export function handleSummary(summaryData) {
   const evidence = buildEvidence({
     scenario: 'agent',
     metrics: m,
-    trendName: 'agent_turn_ms',
+    trendName: 'agent_step_ms',
     failuresName: 'agent_failures',
     completedName: 'agent_answered',
     attemptsName: 'agent_attempts',
@@ -178,15 +182,18 @@ export function handleSummary(summaryData) {
     // What the turn did, not just how long it took: a regression that doubles
     // the steps and keeps the total is a different fault from a slower model.
     extra: {
+      // The turn is the headline number a reader expects, so it is reported
+      // even though the target governs the steps inside it.
+      turn_ms: { p50: r(v('agent_turn_ms').med), p95: r(v('agent_turn_ms')['p(95)']), max: r(v('agent_turn_ms').max) },
+      turn_p95_reference_ms: REPORT_TURN_P95_MS,
       steps_median: r(sc.med),
       steps_max: r(sc.max),
-      step_ms: { p50: r(step.med), p95: r(step['p(95)']), max: r(step.max) },
       first_segment_ms: { p50: r(first.med), p95: r(first['p(95)']) },
       answered_without_steps: (m.agent_stepless && m.agent_stepless.values.count) || 0,
     },
   });
   return {
     'load-summary.json': JSON.stringify(evidence, null, 2),
-    stdout: `\nagent load: ${evidence.verdict}  p50=${evidence.measured.p50_ms}ms p95=${evidence.measured.p95_ms}ms p99=${evidence.measured.p99_ms}ms errors=${evidence.measured.error_rate} answered=${evidence.measured.succeeded} steps_median=${evidence.measured.steps_median}\n`,
+    stdout: `\nagent load: ${evidence.verdict}  step p50=${evidence.measured.p50_ms}ms step p95=${evidence.measured.p95_ms}ms p99=${evidence.measured.p99_ms}ms errors=${evidence.measured.error_rate} answered=${evidence.measured.succeeded} steps_median=${evidence.measured.steps_median}\n`,
   };
 }

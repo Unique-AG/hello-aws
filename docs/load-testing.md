@@ -38,9 +38,49 @@ Each suite carries its own default arrival rate, because a rate that suits chat
 (6/min) would barely exercise retrieval (60/min) and would overwhelm ingestion
 (3/min). The quarterly run overrides them to 1.5x the quarter's production peak.
 
-The thresholds below are defaults in code. The quarterly run takes its numbers
-from the performance-targets page instead, passed in as `LOAD_TARGET_*`, and the
-evidence records which source was used in `targets_source`.
+## The targets
+
+Each suite's defaults are the agreed targets from the performance-targets page.
+They can still be overridden per run with `LOAD_TARGET_*`, and the evidence
+records which source was used in `targets_source`.
+
+| Suite | Gated on | p95 | p99 | Error rate |
+|---|---|---|---|---|
+| chat | answer time | 30 s | 60 s | < 1% of questions |
+| ingestion | upload to searchable | 5 min | 15 min | < 1% of documents |
+| retrieval | search request time | 1 s | 2.5 s | < 0.5% of requests |
+| agent | **each step**, not the turn | 20 s | 45 s | < 2% |
+| model | **time to first token** | 3 s | 8 s | < 2%, throttles included |
+
+Two of these are easy to measure wrongly, and both would read as passing:
+
+- **The agent target governs steps, not turns.** A turn of twelve quick steps
+  and one long stall passes a turn threshold and fails the target that matters,
+  so the threshold is on `agent_step_ms`. The turn is reported beside it,
+  ungated, because it is the number a reader expects to see.
+- **The model target is the first token, not the whole completion.** k6 cannot
+  consume a server-sent-event body chunk by chunk, so the suite streams the
+  request and takes time-to-first-byte: with streaming on, the gateway's first
+  chunk leaves as soon as the first token exists, so the two coincide to within
+  one chunk. The evidence calls the field `ttft` and reports the whole call
+  separately, rather than relabelling one as the other.
+
+### What the suites do not cover
+
+- **The ingestion queue-drain condition.** The target also asks that the queue
+  drain within 30 minutes of the load stopping. That is a measurement taken
+  after the run, not during it, so it belongs with the report rather than
+  inside k6.
+- **Per-tool-call times.** The suite times each agent *step*; a step may be one
+  tool call or none. Tool-call times come from the traces at report time.
+- **Throughput per replica and per node.** A function of the driven rate and
+  the replica count at the time of the run, so it is derived in the report from
+  the evidence and the cluster state, not emitted by k6.
+- **The reference document.** The ingestion targets are set against a 10 MB PDF
+  of about 50 pages. Point `LOAD_DOC_PATH` at it for a run the targets apply
+  to; without one the suite generates text of the same size, which exercises
+  the pipeline but not PDF parsing. The evidence records which was used, so a
+  generated-text run is not mistaken for one that met the target.
 
 The measurement is deliberately conservative at both ends:
 

@@ -16,9 +16,12 @@ import {
 const RATE_PER_MINUTE = Number(opt('LOAD_RATE_PER_MINUTE', '30'));
 const DURATION = opt('LOAD_DURATION', '10m');
 
-const TARGET_P95_MS = Number(opt('LOAD_TARGET_P95_MS', '15000'));
-const TARGET_P99_MS = Number(opt('LOAD_TARGET_P99_MS', '30000'));
-const TARGET_ERROR_RATE = Number(opt('LOAD_TARGET_ERROR_RATE', '0.01'));
+// Time to the FIRST token, not to the whole completion.
+const TARGET_P95_MS = Number(opt('LOAD_TARGET_P95_MS', '3000'));
+const TARGET_P99_MS = Number(opt('LOAD_TARGET_P99_MS', '8000'));
+// Throttles count against this, so the gateway refusing load is a failure
+// here even though it is working as configured.
+const TARGET_ERROR_RATE = Number(opt('LOAD_TARGET_ERROR_RATE', '0.02'));
 
 const REQUEST_TIMEOUT_MS = Number(opt('LOAD_REQUEST_TIMEOUT_MS', '60000'));
 // The gateway speaks the OpenAI shape. The default is where it sits behind the
@@ -27,7 +30,13 @@ const MODEL_URL = opt('LOAD_MODEL_URL', `${PUBLIC_SDK}/chat/completions`);
 const MODEL = opt('LOAD_MODEL', '');
 const MAX_TOKENS = Number(opt('LOAD_MAX_TOKENS', '64'));
 const PROMPT = opt('LOAD_MODEL_PROMPT', 'Reply with one short sentence about vector databases.');
+const STREAM = opt('LOAD_MODEL_STREAM', 'true') !== 'false';
 
+// k6 cannot consume an SSE body chunk by chunk, so first-token time is taken
+// from time-to-first-byte on a streamed request: with stream enabled the
+// gateway sends the first chunk as soon as the first token exists, so the two
+// coincide to within one chunk. Reported as what it is, not relabelled.
+const ttftMs = new Trend('model_ttft_ms', true);
 const callMs = new Trend('model_call_ms', true);
 const failures = new Rate('model_failures');
 const answered = new Counter('model_answered');
@@ -39,7 +48,7 @@ const tokensOut = new Trend('model_completion_tokens');
 export const options = {
   scenarios: arrivalScenario('model', RATE_PER_MINUTE, DURATION, REQUEST_TIMEOUT_MS),
   thresholds: {
-    model_call_ms: [`p(95)<${TARGET_P95_MS}`, `p(99)<${TARGET_P99_MS}`],
+    model_ttft_ms: [`p(95)<${TARGET_P95_MS}`, `p(99)<${TARGET_P99_MS}`],
     model_failures: [`rate<${TARGET_ERROR_RATE}`],
     dropped_iterations: ['count==0'],
   },
@@ -59,6 +68,10 @@ export default function (data) {
   const res = http.post(MODEL_URL, JSON.stringify({
     model: MODEL,
     max_tokens: MAX_TOKENS,
+    // Streamed so the first byte is the first token; unstreamed, the response
+    // arrives only once generation has finished and the number would be the
+    // whole completion wearing the name of the first token.
+    stream: STREAM,
     messages: [{ role: 'user', content: PROMPT }],
   }), {
     headers: {
@@ -86,16 +99,24 @@ export default function (data) {
 
   let text = '';
   let completionTokens = null;
-  try {
-    const json = res.json();
-    const choice = (json.choices && json.choices[0]) || {};
-    text = (choice.message && choice.message.content) || '';
-    if (json.usage && typeof json.usage.completion_tokens === 'number') {
-      completionTokens = json.usage.completion_tokens;
+  if (STREAM) {
+    // Server-sent events: the deltas are what prove tokens were produced.
+    const body = String(res.body || '');
+    const deltas = body.match(/"content":"((\\.|[^"\\])*)"/g) || [];
+    text = deltas.length > 0 ? 'streamed' : '';
+    completionTokens = deltas.length > 0 ? deltas.length : null;
+  } else {
+    try {
+      const json = res.json();
+      const choice = (json.choices && json.choices[0]) || {};
+      text = (choice.message && choice.message.content) || '';
+      if (json.usage && typeof json.usage.completion_tokens === 'number') {
+        completionTokens = json.usage.completion_tokens;
+      }
+    } catch (e) {
+      failures.add(1);
+      return;
     }
-  } catch (e) {
-    failures.add(1);
-    return;
   }
 
   // An empty completion is a 200 that answered nothing, and must not pass.
@@ -105,10 +126,17 @@ export default function (data) {
   }
 
   callMs.add(elapsed);
+  // waiting is time to first byte: the gateway's first chunk.
+  ttftMs.add(res.timings.waiting);
   if (completionTokens !== null) tokensOut.add(completionTokens);
   answered.add(1);
   failures.add(0);
 }
+
+const r2 = (m, name, stat) => {
+  const v = (m[name] && m[name].values) || {};
+  return v[stat] === undefined ? null : Math.round(v[stat]);
+};
 
 export function handleSummary(summaryData) {
   const m = summaryData.metrics || {};
@@ -116,7 +144,7 @@ export function handleSummary(summaryData) {
   const evidence = buildEvidence({
     scenario: 'model',
     metrics: m,
-    trendName: 'model_call_ms',
+    trendName: 'model_ttft_ms',
     failuresName: 'model_failures',
     completedName: 'model_answered',
     attemptsName: 'model_attempts',
@@ -127,6 +155,9 @@ export function handleSummary(summaryData) {
       model: MODEL, max_tokens: MAX_TOKENS,
     },
     extra: {
+      // The whole call, reported beside the first token it is not gated on.
+      call_ms: { p50: r2(m, 'model_call_ms', 'med'), p95: r2(m, 'model_call_ms', 'p(95)') },
+      streamed: STREAM,
       // The limit the gateway applied, reported rather than hidden in errors.
       throttled_429: (m.model_throttled && m.model_throttled.values.count) || 0,
       completion_tokens_median: t.med === undefined ? null : Math.round(t.med),
@@ -134,6 +165,6 @@ export function handleSummary(summaryData) {
   });
   return {
     'load-summary.json': JSON.stringify(evidence, null, 2),
-    stdout: `\nmodel load: ${evidence.verdict}  p50=${evidence.measured.p50_ms}ms p95=${evidence.measured.p95_ms}ms p99=${evidence.measured.p99_ms}ms errors=${evidence.measured.error_rate} answered=${evidence.measured.succeeded} throttled=${evidence.measured.throttled_429}\n`,
+    stdout: `\nmodel load: ${evidence.verdict}  ttft p50=${evidence.measured.p50_ms}ms ttft p95=${evidence.measured.p95_ms}ms ttft p99=${evidence.measured.p99_ms}ms errors=${evidence.measured.error_rate} answered=${evidence.measured.succeeded} throttled=${evidence.measured.throttled_429}\n`,
   };
 }

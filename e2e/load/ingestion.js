@@ -17,16 +17,25 @@ import {
 const RATE_PER_MINUTE = Number(opt('LOAD_RATE_PER_MINUTE', '3'));
 const DURATION = opt('LOAD_DURATION', '10m');
 
-const TARGET_P95_MS = Number(opt('LOAD_TARGET_P95_MS', '120000'));
-const TARGET_P99_MS = Number(opt('LOAD_TARGET_P99_MS', '180000'));
+const TARGET_P95_MS = Number(opt('LOAD_TARGET_P95_MS', '300000'));
+const TARGET_P99_MS = Number(opt('LOAD_TARGET_P99_MS', '900000'));
 const TARGET_ERROR_RATE = Number(opt('LOAD_TARGET_ERROR_RATE', '0.01'));
 
-const INGEST_TIMEOUT_MS = Number(opt('LOAD_INGEST_TIMEOUT_MS', '300000'));
+// Must outlast the p99 target, or the suite's own clock fails runs the
+// target would have passed.
+const INGEST_TIMEOUT_MS = Number(opt('LOAD_INGEST_TIMEOUT_MS', '1200000'));
 const POLL_INTERVAL_MS = Number(opt('LOAD_POLL_INTERVAL_MS', '2000'));
 const STEP_BUDGET_MS = Number(opt('LOAD_STEP_BUDGET_MS', '60000'));
-// Small and identical, so the measurement is of the pipeline rather than of
-// how long one machine takes to read a large file.
-const DOC_BYTES = Number(opt('LOAD_DOC_BYTES', '4096'));
+// The targets are set against a reference document — a 10 MB PDF of about 50
+// pages. Point LOAD_DOC_PATH at it for a run those targets apply to. Without
+// one the suite generates text of the same size: the pipeline is exercised,
+// but parsing a real PDF is not, so the numbers are not comparable.
+const DOC_PATH = opt('LOAD_DOC_PATH', '');
+const DOC_BYTES = Number(opt('LOAD_DOC_BYTES', '10485760'));
+// open() is init-context only, so the bytes are read once and shared.
+const REFERENCE = DOC_PATH === '' ? null : open(DOC_PATH, 'b');
+const DOC_MIME = opt('LOAD_DOC_MIME', DOC_PATH === '' ? 'text/plain' : 'application/pdf');
+const DOC_SUFFIX = DOC_MIME === 'application/pdf' ? 'pdf' : 'txt';
 
 const ingestMs = new Trend('ingestion_total_ms', true);
 const reserveMs = new Trend('ingestion_reserve_ms', true);
@@ -89,11 +98,15 @@ export default function (data) {
   const token = data.token;
   attempts.add(1);
   const started = Date.now();
-  const key = `load-${exec.scenario.iterationInTest}-${Date.now()}.txt`;
-  // Distinct text per document, so indexing cannot be satisfied from a cache.
-  const bytes = `load ${key} `.repeat(Math.ceil(DOC_BYTES / 16)).slice(0, DOC_BYTES);
+  const key = `load-${exec.scenario.iterationInTest}-${Date.now()}.${DOC_SUFFIX}`;
+  // A distinct key per upload; the reference document's bytes are reused, so
+  // the content is identical but each piece of content is new.
+  const bytes = REFERENCE !== null
+    ? REFERENCE
+    : `load ${key} `.repeat(Math.ceil(DOC_BYTES / 16)).slice(0, DOC_BYTES);
+  const size = REFERENCE !== null ? REFERENCE.byteLength : bytes.length;
 
-  const base = { key, mimeType: 'text/plain', ownerType: 'SCOPE' };
+  const base = { key, mimeType: DOC_MIME, ownerType: 'SCOPE' };
 
   const t0 = Date.now();
   const reserve = gqlData(token, CONTENT_UPSERT, {
@@ -108,7 +121,7 @@ export default function (data) {
 
   const t1 = Date.now();
   const put = http.put(writeUrl, bytes, {
-    headers: { 'Content-Type': 'text/plain' },
+    headers: { 'Content-Type': DOC_MIME },
     tags: { name: 'content-put' },
     timeout: `${STEP_BUDGET_MS}ms`,
   });
@@ -119,7 +132,7 @@ export default function (data) {
 
   const t2 = Date.now();
   const finalize = gqlData(token, CONTENT_UPSERT, {
-    input: Object.assign({}, base, { byteSize: bytes.length }),
+    input: Object.assign({}, base, { byteSize: size }),
     fileUrl: readUrl, sourceOwnerType: 'USER', scopeId: data.scopeId, storeInternally: true,
   }, 'content-finalize', STEP_BUDGET_MS);
   if (!finalize.ok || !finalize.data || !finalize.data.contentUpsert) {
@@ -172,7 +185,14 @@ export function handleSummary(summaryData) {
     attemptsName: 'ingestion_attempts',
     completionsName: 'ingestion_completions',
     targets: { p95_ms: TARGET_P95_MS, p99_ms: TARGET_P99_MS, error_rate: TARGET_ERROR_RATE },
-    load: { rate_per_minute: RATE_PER_MINUTE, duration: DURATION, document_bytes: DOC_BYTES },
+    load: {
+      rate_per_minute: RATE_PER_MINUTE, duration: DURATION,
+      document_bytes: REFERENCE !== null ? REFERENCE.byteLength : DOC_BYTES,
+      // The targets are set against the reference document. Say which was
+      // used, so a run on generated text is not read as meeting them.
+      document: REFERENCE !== null ? 'reference' : 'generated',
+      document_mime: DOC_MIME,
+    },
     // Where the time went, so a regression is attributable to a stage rather
     // than to "ingestion".
     extra: {
