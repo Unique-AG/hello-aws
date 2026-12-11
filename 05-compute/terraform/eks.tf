@@ -517,7 +517,6 @@ resource "aws_eks_addon" "vpc_cni" {
 # a launch template is the only way to add additional SGs beyond the auto-created
 # cluster security group.
 resource "aws_launch_template" "eks_nodes" {
-  #checkov:skip=CKV_AWS_341: see docs/security-baseline.md
   for_each = var.eks_node_groups
 
   name = "${module.naming.id}-${each.key}"
