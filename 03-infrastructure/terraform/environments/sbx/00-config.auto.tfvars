@@ -34,8 +34,11 @@ cloudwatch_log_retention_days = 7
 enable_ssm_endpoints            = true
 enable_management_server        = true
 management_server_instance_type = "t3.medium" # Upgraded from t3.micro for better performance (4 GB RAM vs 1 GB)
-management_server_disk_size     = 30
-management_server_monitoring    = false
+# Pinned rather than following the latest-AL2023 pointer: Amazon republishes
+# weekly, and every publish plans a replacement that holds all advances.
+management_server_ami        = "ami-0f9601fd6d013c5fe" # al2023 2023.12.20261209.0, kernel 6.18
+management_server_disk_size  = 30
+management_server_monitoring = false
 
 # GitHub Runners
 enable_github_runners = true

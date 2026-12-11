@@ -1,14 +1,29 @@
 name: '[img] Mirror third-party artifacts'
 
 # Copies 06-applications/mirror-artifacts.yaml into this account's ECR, for
-# artifacts no reachable registry carries. Manual: the list changes rarely.
+# artifacts no reachable registry carries.
 on:
+  # Argo CD syncs the overlay from the branch, and the deploy workflow does not
+  # run for a change under 06-applications at all. The branch must also be an
+  # OIDC subject on the role, or this starts and fails at the credentials step.
+  push:
+    branches: ['deploy/**']
+    paths: ['06-applications/mirror-artifacts.yaml']
+  # Called by the sbx deploy, so every apply reconciles the mirror.
+  workflow_call:
+    inputs:
+      only:
+        description: 'Mirror one target repository (blank = every entry)'
+        required: false
+        default: ''
+        type: string
   workflow_dispatch:
     inputs:
       only:
         description: 'Mirror one target repository (blank = every entry)'
         required: false
         default: ''
+        type: string
 
 permissions:
   id-token: write

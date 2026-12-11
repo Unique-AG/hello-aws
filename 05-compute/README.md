@@ -30,7 +30,7 @@ Controller. Nothing moves until someone starts a shift; what the registration bu
 the lever. With a shift active against the cluster ARN, ARC cordons the nodes in the
 named zone, the EndpointSlice controller drops that zone's pod endpoints from
 east-west traffic, and managed node groups stop launching there. Pods are not
-evicted, so capacity returns the moment the shift is cancelled.
+evicted, so capacity returns when the shift is cancelled — with one caveat below.
 
 Three things have to line up, and the IAM grant is only one of them. Karpenter holds
 `arc-zonal-shift:GetManagedResource` conditioned on this cluster's ARN, but it acts on
@@ -39,7 +39,7 @@ so the Karpenter overlay sets it explicitly. Fargate is not covered at all: EKS
 Fargate does not participate in zonal shift, and the sandbox profile's pods simply
 prefer other zones when Fargate itself notices a zonal event.
 
-Two behaviours are worth knowing before anyone pulls the lever:
+Three behaviours are worth knowing before anyone pulls the lever:
 
 - **The endpoint fail-safe.** If a workload has *all* of its endpoints in the shifted
   zone, EKS keeps sending traffic to them rather than leaving the service with none.
@@ -49,6 +49,28 @@ Two behaviours are worth knowing before anyone pulls the lever:
   so a pod that restarts during a shift has to land elsewhere, and an EBS volume
   cannot follow it across a zone boundary. A store that was serving happily stays down
   until the shift is cancelled.
+- **A cancelled shift can linger in Karpenter.** Karpenter rebuilds its shift cache
+  from the API, but replaces it wholesale only when the API returns *no* shifts;
+  otherwise it merges what came back over the old map and never drops an entry that
+  has gone. Cancelling a shift and leaving it cancelled is therefore safe — the next
+  refresh sees an empty response and clears the cache. Moving a shift is not: cancel
+  the shift on one zone and start one on the other before that refresh lands, and the
+  response holds only the new zone, so the old entry survives until the moment its
+  original expiry would have passed. Karpenter then treats **both** zones as shifted
+  and will provision in neither, which on a two-zone cluster is all of it. A cancelled
+  zone can also reappear on its own around controller startup, where concurrent
+  refreshes race and a response sent before the cancel can land after it.
+
+  Do not treat elapsed time as proof the cache is clear: the line that reports a
+  refresh is logged at debug, and Karpenter runs at the chart's default level here,
+  so there is nothing to read. **Restarting the Karpenter controller is the remedy** —
+  it starts with an empty map and hydrates from current state, so only genuinely
+  active shifts survive. Until that first read succeeds the map is empty and every
+  zone reads as unshifted, so check the controller logged no
+  `failed to hydrate zonal shift cache`; that one is an error and does show at the
+  default level. Otherwise the entry clears at its original expiry. Verified
+  against `pkg/providers/arczonalshift/arczonalshift.go` in karpenter-provider-aws;
+  ARC itself forbids two active customer-initiated shifts on one resource.
 
 **Autoshift is deliberately not enabled.** Autoshift hands AWS the trigger and adds
 practice runs that evacuate a *healthy* zone on a schedule, and AWS asks you to

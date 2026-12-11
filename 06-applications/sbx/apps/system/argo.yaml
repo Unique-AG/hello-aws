@@ -4,14 +4,14 @@ spec:
   sources:
     - chart: argo-cd
       repoURL: https://argoproj.github.io/argo-helm
-      targetRevision: 8.0.0
+      targetRevision: 10.20.9
       helm:
         releaseName: argo
         valueFiles:
           - $values/06-applications/sbx/value-overlays/argo/argo.yaml
     - chart: argocd-apps
       repoURL: https://argoproj.github.io/argo-helm
-      targetRevision: 2.0.2
+      targetRevision: 2.0.10
       helm:
         releaseName: argo-appsets
         valueFiles:

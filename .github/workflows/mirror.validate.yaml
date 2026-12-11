@@ -1,0 +1,31 @@
+name: '[img] Validate mirror coverage'
+
+# An overlay can name an image under mirror/ that the mirror list never
+# declares. Nothing reconciled the two, so the gap only showed up as a pod in
+# ImagePullBackOff behind a gateway error that named no cause. This fails the
+# PR instead.
+on:
+  pull_request:
+    paths:
+      - '06-applications/**/*.yaml'
+      - 'scripts/check-mirror-coverage.py'
+      - '.github/workflows/mirror.validate.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      # Standard library only, so there is nothing to install or pin.
+      # The selftest runs first: a checker that has stopped matching the YAML
+      # reports every tree clean, so the repo passing proves nothing alone.
+      - name: The check still catches what it is meant to
+        run: python3 scripts/check-mirror-coverage.py --selftest
+
+      - name: Check every mirrored image is declared
+        run: python3 scripts/check-mirror-coverage.py
