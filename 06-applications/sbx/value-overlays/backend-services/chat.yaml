@@ -2,6 +2,11 @@
 # Secrets pulled from AWS Secrets Manager via ExternalSecrets
 
 env:
+  # TLS mode comes from this variable alone: the client overwrites ssl after
+  # parsing DATABASE_URL, so an sslmode in the URL has no runtime effect.
+  PG_DATABASE_SSL_MODE: verify-full
+  # verify-full needs a CA, and Node ships no Amazon RDS root.
+  NODE_EXTRA_CA_CERTS: /etc/ssl/rds/ca.crt
   AMQP_BENCHMARK_PREFETCH: "1"
   BENCHMARKS_PER_MINUTE_PER_PROCESS: "1"
   CACHE_REDIS_DB: "3"
@@ -28,3 +33,15 @@ serviceAccount:
   enabled: true
 extraEnvSecrets:
   - chat-secrets
+
+# TLS mode comes from this variable alone: the client overwrites ssl after
+# parsing DATABASE_URL, so an sslmode in the URL has no runtime effect.
+volumeMounts:
+  - name: rds-ca
+    mountPath: /etc/ssl/rds/ca.crt
+    readOnly: true
+    subPath: ca.crt
+volumes:
+  - name: rds-ca
+    secret:
+      secretName: rds-ca
