@@ -36,9 +36,11 @@ enable_management_server        = true
 management_server_instance_type = "t3.medium" # Upgraded from t3.micro for better performance (4 GB RAM vs 1 GB)
 # Pinned rather than following the latest-AL2023 pointer: Amazon republishes
 # weekly, and every publish plans a replacement that holds all advances.
-management_server_ami        = "ami-0f9601fd6d013c5fe" # al2023 2023.12.20261209.0, kernel 6.18
-management_server_disk_size  = 30
-management_server_monitoring = false
+management_server_ami = "ami-0f9601fd6d013c5fe" # al2023 2023.12.20261209.0, kernel 6.18
+# Bumped by the scheduled run; any change replaces the instance.
+management_server_replace_token = "2026-12-11"
+management_server_disk_size     = 30
+management_server_monitoring    = false
 
 # GitHub Runners
 enable_github_runners = true
