@@ -26,6 +26,10 @@ resources:
       securityGroupSelectorTerms:
         - tags:
             karpenter.sh/discovery: <NAMING_PREFIX>
+      # Karpenter builds its instances outside Terraform, so the provider's
+      # default_tags never reach them; this is the Marketplace attribution tag.
+      tags:
+        aws-apn-id: pc:7005qj3hh87rxbhj7c4x6hnuf
       metadataOptions:
         # One hop, as the managed node groups use: IMDS stays reachable from
         # the host and not from a pod's network namespace.
