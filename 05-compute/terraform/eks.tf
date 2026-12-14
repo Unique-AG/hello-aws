@@ -445,6 +445,14 @@ resource "aws_eks_addon" "ebs_csi" {
   addon_version               = var.eks_ebs_csi_driver_version
   resolve_conflicts_on_update = "OVERWRITE"
 
+  # The driver creates volumes through its own API calls, so the provider's
+  # default_tags never reach them; extraVolumeTags is the only route.
+  configuration_values = jsonencode({
+    controller = {
+      extraVolumeTags = module.naming.marketplace_tag
+    }
+  })
+
   depends_on = [aws_eks_node_group.pool]
 
   lifecycle {
