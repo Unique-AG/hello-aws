@@ -627,3 +627,12 @@ acceptances:
     expires: 2027-03-10
     owner: platform engineering
     statement: "Digest-pinned to the validated gateway version; moving it is gateway work."
+
+  # aws-load-balancer-controller — 1 id
+  # Measured 2026-12-14: v2.11.0 (deployed), v2.14.0 and v2.17.1 (newest) all
+  # carry it, so no release closes this and a chart bump buys nothing.
+  - id: CVE-2026-113470
+    images: ["aws-load-balancer-controller"]
+    expires: 2027-03-10
+    owner: platform engineering
+    statement: "Stale ca-certificates in AWS's own base image, present in every published release including the newest; closed by an upstream rebuild."
