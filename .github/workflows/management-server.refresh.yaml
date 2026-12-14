@@ -49,8 +49,10 @@ jobs:
           current=$(aws ssm get-parameter --name "$PARAM" --query 'Parameter.Value' --output text)
           pinned=$(grep -oE 'ami-[0-9a-f]+' "$TFVARS" | head -1)
           # The token is what forces a replacement when the image has not
-          # moved. Its value carries no meaning beyond being different.
-          token=$(date -u +%Y-%m-%d)
+          # moved. Run-scoped, not dated: a second run on one day would
+          # otherwise write the same value and change nothing, and its branch
+          # name would collide with the one the first run already pushed.
+          token="$(date -u +%Y-%m-%d)-${GITHUB_RUN_ID}"
           {
             echo "pinned=$pinned"
             echo "current=$current"
