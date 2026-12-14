@@ -2,7 +2,7 @@
 
 ## Overview
 
-The data-and-ai layer provides data storage, caching, AI services, secrets, and monitoring. Aurora PostgreSQL and ElastiCache Redis run in isolated subnets, S3 buckets enforce VPC-only data access, Bedrock model invocations are logged to CloudWatch, and all secrets are managed with a zero-state-secrets architecture: Terraform manages secret *containers* (name, KMS key, tags), while a post-apply script (`.scripts/seed-secrets.sh`) populates the actual values. No secret values ever appear in Terraform state.
+The data-and-ai layer provides data storage, caching, AI services, secrets, and monitoring. Aurora PostgreSQL and ElastiCache Redis run in isolated subnets, S3 buckets enforce VPC-only data access, Bedrock model invocations are logged to CloudWatch as metadata without their content, and all secrets are managed with a zero-state-secrets architecture: Terraform manages secret *containers* (name, KMS key, tags), while a post-apply script (`.scripts/seed-secrets.sh`) populates the actual values. No secret values ever appear in Terraform state.
 
 ## Design Rationale
 
@@ -37,9 +37,13 @@ The chat service requires static S3 credentials (its `S3BucketStrategy` uses exp
 Amazon Bedrock provides foundation model access:
 
 - **Model access**: Controlled at the organization level via SCPs (not in this layer)
-- **Invocation logging**: All model calls logged to CloudWatch Logs (`/bedrock/model-invocations`)
+- **Invocation logging**: Every model call is logged to CloudWatch Logs
+  (`/bedrock/model-invocations`), and there is no switch to turn it off
   - Dedicated IAM role with `aws:SourceAccount` and `aws:SourceArn` confused deputy conditions
-  - `text_data_delivery_enabled = true` (logs text payloads)
+  - **Metadata only.** Time, request id, caller, model or profile and token
+    counts are recorded; prompts, answers, images, embeddings and video are
+    not. All four data deliveries are `false`, and there is no S3 destination
+    for a payload to be written to instead.
 - **VPC endpoint**: Provisioned in the infrastructure layer (Bedrock, Bedrock Runtime)
 
 ### Bedrock Inference Profiles
@@ -257,7 +261,6 @@ elasticache_multi_az_enabled           = true               # sbx: false
 # Feature Flags
 enable_managed_prometheus = true
 enable_managed_grafana    = true   # sbx: false
-enable_bedrock_logging    = true
 
 # VPC Endpoints
 enable_aurora_endpoint      = true

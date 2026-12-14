@@ -4,6 +4,13 @@ image:
   registry: <ECR_REGISTRY_THIRDPARTY_BARE>
   repository: mirror/grafana/alloy
 
+# The chart's config-reloader sidecar defaults to quay.io; route it through the
+# pull-through cache like every other quay image here. Tag keeps the chart's digest.
+configReloader:
+  image:
+    registry: <ECR_REGISTRY_THIRDPARTY_BARE>
+    repository: quay.io/prometheus-operator/prometheus-config-reloader
+
 serviceMonitor:
   enabled: true
 

@@ -56,11 +56,13 @@ hooks:
 # Proxy configuration
 proxy_config:
   model_list:
-    # No Anthropic or OpenAI model is served on-demand in-region, so the geo-prefixed
-    # cross-region profile is the narrowest scope available.
+    # No Anthropic or OpenAI model is served on-demand in-region, so each profile
+    # below wraps the geo-prefixed cross-region one. model_id routes the call to
+    # the application profile, which is what carries the Marketplace tag.
     - model_name: anthropic-claude-opus-5-5
       litellm_params: &claude-opus-5-5
         model: bedrock/<BEDROCK_GEO_PREFIX>.anthropic.claude-opus-5-5
+        model_id: arn:aws:bedrock:<AWS_REGION>:<AWS_ACCOUNT_ID>:application-inference-profile/<BEDROCK_CLAUDE_OPUS_5_5_PROFILE_ID>
         aws_region_name: <AWS_REGION>
         max_tokens: 20000
         additional_drop_params: ["temperature", "top_p", "top_k"]
@@ -70,6 +72,7 @@ proxy_config:
     - model_name: openai-gpt-6-astra
       litellm_params: &gpt-6-astra
         model: bedrock/<BEDROCK_GEO_PREFIX>.openai.gpt-6-astra
+        model_id: arn:aws:bedrock:<AWS_REGION>:<AWS_ACCOUNT_ID>:application-inference-profile/<BEDROCK_GPT_6_ASTRA_PROFILE_ID>
         aws_region_name: <AWS_REGION>
         max_tokens: 20000
         additional_drop_params: ["temperature", "top_p", "top_k"]
@@ -77,6 +80,7 @@ proxy_config:
     - model_name: openai-gpt-6-sol
       litellm_params: &gpt-6-sol
         model: bedrock/<BEDROCK_GEO_PREFIX>.openai.gpt-6-sol
+        model_id: arn:aws:bedrock:<AWS_REGION>:<AWS_ACCOUNT_ID>:application-inference-profile/<BEDROCK_GPT_6_SOL_PROFILE_ID>
         aws_region_name: <AWS_REGION>
         max_tokens: 20000
         additional_drop_params: ["temperature", "top_p", "top_k"]
@@ -84,6 +88,7 @@ proxy_config:
     - model_name: openai-gpt-6-luna
       litellm_params: &gpt-6-luna
         model: bedrock/<BEDROCK_GEO_PREFIX>.openai.gpt-6-luna
+        model_id: arn:aws:bedrock:<AWS_REGION>:<AWS_ACCOUNT_ID>:application-inference-profile/<BEDROCK_GPT_6_LUNA_PROFILE_ID>
         aws_region_name: <AWS_REGION>
         max_tokens: 20000
         additional_drop_params: ["temperature", "top_p", "top_k"]
