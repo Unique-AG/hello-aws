@@ -16,10 +16,6 @@
       "reason": "Dex, pulled by its chart"
     },
     {
-      "image": "ghcr.io/jimmidyson/configmap-reload",
-      "reason": "sidecar of the kube-prometheus-stack chart"
-    },
-    {
       "image": "ghcr.io/kedacore/keda",
       "reason": "KEDA, pulled by its chart"
     },
