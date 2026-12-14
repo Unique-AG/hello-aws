@@ -2,16 +2,16 @@
 # Using public images
 image:
   repository: ghcr.io/zitadel/zitadel
-  # Chart 9.34.1's own appVersion. v3 is skipped: no chart ever shipped a v3
-  # appVersion, and its setup migration is broken on newer PostgreSQL.
-  tag: v4.13.1
+  # Pinned ahead of the chart's appVersion: the login image is clean only at
+  # v4.22.0, and core and login are released together and must stay in step.
+  tag: v4.22.0
 
 # v4's login UI, which the instance requires by default. Its service user and
 # token were created at instance setup and live in the `login-client` secret.
 login:
   enabled: true
   image:
-    tag: v4.13.1
+    tag: v4.22.0
 
 # The chart defaults this to docker.io/alpine/k8s, whose layers come from
 # in-region S3 and are refused by the gateway endpoint policy.
