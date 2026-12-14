@@ -11,9 +11,10 @@ name: '[tf] Management server image'
 # one left open for a week breaks the 21 days.
 on:
   schedule:
-    # Fortnightly, inside the 21 days the control allows, and clear of the
-    # nightly jobs.
-    - cron: '41 4 */14 * *'
+    # The 1st and the 15th, clear of the nightly jobs. Not */14, which resets
+    # at each month's end and would propose twice within days; the widest gap
+    # here is 17 days, inside the 21 the control allows.
+    - cron: '41 4 1,15 * *'
   workflow_dispatch:
 
 permissions:
