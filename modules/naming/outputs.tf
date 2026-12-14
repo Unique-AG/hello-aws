@@ -130,3 +130,8 @@ output "tags_as_list" {
   ]
 }
 
+
+output "marketplace_tag" {
+  description = "The revenue-attribution tag alone, for places the provider's default_tags cannot reach"
+  value       = var.marketplace_product_code != null ? { (var.marketplace_tag_key) = var.marketplace_product_code } : {}
+}

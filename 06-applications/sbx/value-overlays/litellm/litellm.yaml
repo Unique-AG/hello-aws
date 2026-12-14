@@ -56,11 +56,13 @@ hooks:
 # Proxy configuration
 proxy_config:
   model_list:
-    # No Anthropic or OpenAI model is served on-demand in-region, so the geo-prefixed
-    # cross-region profile is the narrowest scope available.
+    # No Anthropic or OpenAI model is served on-demand in-region, so each profile
+    # below wraps the geo-prefixed cross-region one. model_id routes the call to
+    # the application profile, which is what carries the Marketplace tag.
     - model_name: anthropic-claude-opus-5-5
       litellm_params: &claude-opus-5-5
         model: bedrock/us.anthropic.claude-opus-5-5
+        model_id: arn:aws:bedrock:us-east-1:217381566492:application-inference-profile/4jm0ax4t8pht
         aws_region_name: us-east-1
         max_tokens: 20000
         additional_drop_params: ["temperature", "top_p", "top_k"]
@@ -70,6 +72,7 @@ proxy_config:
     - model_name: openai-gpt-6-astra
       litellm_params: &gpt-6-astra
         model: bedrock/us.openai.gpt-6-astra
+        model_id: arn:aws:bedrock:us-east-1:217381566492:application-inference-profile/62aj6nfipaka
         aws_region_name: us-east-1
         max_tokens: 20000
         additional_drop_params: ["temperature", "top_p", "top_k"]
@@ -77,6 +80,7 @@ proxy_config:
     - model_name: openai-gpt-6-sol
       litellm_params: &gpt-6-sol
         model: bedrock/us.openai.gpt-6-sol
+        model_id: arn:aws:bedrock:us-east-1:217381566492:application-inference-profile/2nq06xgk2w2c
         aws_region_name: us-east-1
         max_tokens: 20000
         additional_drop_params: ["temperature", "top_p", "top_k"]
@@ -84,6 +88,7 @@ proxy_config:
     - model_name: openai-gpt-6-luna
       litellm_params: &gpt-6-luna
         model: bedrock/us.openai.gpt-6-luna
+        model_id: arn:aws:bedrock:us-east-1:217381566492:application-inference-profile/gjifb0471wfd
         aws_region_name: us-east-1
         max_tokens: 20000
         additional_drop_params: ["temperature", "top_p", "top_k"]

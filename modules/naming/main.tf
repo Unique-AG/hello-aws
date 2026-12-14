@@ -171,6 +171,10 @@ locals {
   optional_tags = merge(
     var.org_domain != null ? { "org:Domain" = var.org_domain } : {},
     var.data_residency != null ? { "org:DataResidency" = var.data_residency } : {},
+    # AWS attributes a customer's spend to the Marketplace listing only where
+    # the resources carry this. The code names the product, not the account,
+    # so every installation carries the same one.
+    var.marketplace_product_code != null ? { (var.marketplace_tag_key) = var.marketplace_product_code } : {},
   )
 
   default_tags = merge(local.required_tags, local.optional_tags)

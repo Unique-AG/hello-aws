@@ -445,6 +445,14 @@ resource "aws_eks_addon" "ebs_csi" {
   addon_version               = var.eks_ebs_csi_driver_version
   resolve_conflicts_on_update = "OVERWRITE"
 
+  # The driver creates volumes through its own API calls, so the provider's
+  # default_tags never reach them; extraVolumeTags is the only route.
+  configuration_values = jsonencode({
+    controller = {
+      extraVolumeTags = module.naming.marketplace_tag
+    }
+  })
+
   depends_on = [aws_eks_node_group.pool]
 
   lifecycle {
@@ -517,7 +525,6 @@ resource "aws_eks_addon" "vpc_cni" {
 # a launch template is the only way to add additional SGs beyond the auto-created
 # cluster security group.
 resource "aws_launch_template" "eks_nodes" {
-  #checkov:skip=CKV_AWS_341: see docs/security-baseline.md
   for_each = var.eks_node_groups
 
   name = "${module.naming.id}-${each.key}"

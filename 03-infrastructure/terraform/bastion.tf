@@ -76,17 +76,8 @@ resource "aws_security_group" "management_server" {
   }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "management_server_ssh" {
-  for_each = toset(var.enable_secondary_cidr ? [aws_vpc.main.cidr_block, local.secondary_cidr] : [aws_vpc.main.cidr_block])
-
-  security_group_id = aws_security_group.management_server.id
-  description       = "SSH from VPC (Session Manager port forwarding)"
-  from_port         = 22
-  to_port           = 22
-  ip_protocol       = "tcp"
-  cidr_ipv4         = each.value
-}
-
+# No inbound rule: Session Manager reaches this instance through the agent's
+# outbound channel, port forwarding included, so nothing dials in.
 resource "aws_vpc_security_group_egress_rule" "management_server_to_vpc" {
   for_each = toset(var.enable_secondary_cidr ? [aws_vpc.main.cidr_block, local.secondary_cidr] : [aws_vpc.main.cidr_block])
 
@@ -133,12 +124,22 @@ resource "aws_instance" "management_server" {
   # User data for initial setup
   # Reads from user-data/management-server.sh and substitutes the hostname variable
   user_data = base64encode(
-    replace(
-      file("${path.module}/user-data/management-server.sh"),
-      "$${hostname}",
-      "${module.naming.id}-management"
-    )
+    join("\n", [
+      replace(
+        file("${path.module}/user-data/management-server.sh"),
+        "$${hostname}",
+        "${module.naming.id}-management"
+      ),
+      # CA 9.5 wants this instance replaced on a cadence, not only when the
+      # image moves. The scheduled run bumps this token either way.
+      "# replace-token: ${var.management_server_replace_token}",
+    ])
   )
+
+  # Without this a changed script updates the attribute and never reaches the
+  # running instance, so neither the token nor an edit to the script would
+  # replace anything.
+  user_data_replace_on_change = true
 
   # Enable detailed monitoring
   monitoring = var.management_server_monitoring
