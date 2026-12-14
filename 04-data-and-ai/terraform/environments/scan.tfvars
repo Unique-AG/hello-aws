@@ -2,7 +2,6 @@
 
 # Components
 enable_aurora_endpoint      = true
-enable_bedrock_logging      = true
 enable_elasticache_endpoint = true
 enable_managed_grafana      = true
 enable_managed_prometheus   = true

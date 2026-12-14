@@ -34,6 +34,10 @@ aws:
     url: "rediss://master.redis-uq-dogfood-sbx-use1.o9swgn.use1.cache.amazonaws.com:6380/0"
   bedrock:
     cohereEmbedV4ProfileId: "n8ogrl4txi7n"
+    claudeOpus55ProfileId: "4jm0ax4t8pht"
+    gpt6AstraProfileId: "62aj6nfipaka"
+    gpt6SolProfileId: "2nq06xgk2w2c"
+    gpt6LunaProfileId: "gjifb0471wfd"
     minimaxRegion: "us-east-1"
     geoPrefix: us
   prometheus:

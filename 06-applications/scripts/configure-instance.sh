@@ -103,6 +103,10 @@ aws:
     url: "<REDIS_URL>"
   bedrock:
     cohereEmbedV4ProfileId: "<BEDROCK_COHERE_EMBED_V4_PROFILE_ID>"
+    claudeOpus55ProfileId: "<BEDROCK_CLAUDE_OPUS_5_5_PROFILE_ID>"
+    gpt6AstraProfileId: "<BEDROCK_GPT_6_ASTRA_PROFILE_ID>"
+    gpt6SolProfileId: "<BEDROCK_GPT_6_SOL_PROFILE_ID>"
+    gpt6LunaProfileId: "<BEDROCK_GPT_6_LUNA_PROFILE_ID>"
     geoPrefix: "<BEDROCK_GEO_PREFIX>"
   prometheus:
     workspaceId: "<AMP_WORKSPACE_ID>"
@@ -197,6 +201,10 @@ FROM_CONNECTIVITY_ACCOUNT_ID=$(yq '.aws.connectivity.accountId' "$FROM")
 FROM_TG_HTTPS_ARN=$(yq '.aws.nlb.targetGroupHttpsArn' "$FROM")
 FROM_REDIS_URL=$(yq '.aws.redis.url' "$FROM")
 FROM_BEDROCK_COHERE_PROFILE_ID=$(yq '.aws.bedrock.cohereEmbedV4ProfileId' "$FROM")
+FROM_BEDROCK_CLAUDE_OPUS_55_PROFILE_ID=$(yq '.aws.bedrock.claudeOpus55ProfileId // "<BEDROCK_CLAUDE_OPUS_5_5_PROFILE_ID>"' "$FROM")
+FROM_BEDROCK_GPT6_ASTRA_PROFILE_ID=$(yq '.aws.bedrock.gpt6AstraProfileId // "<BEDROCK_GPT_6_ASTRA_PROFILE_ID>"' "$FROM")
+FROM_BEDROCK_GPT6_SOL_PROFILE_ID=$(yq '.aws.bedrock.gpt6SolProfileId // "<BEDROCK_GPT_6_SOL_PROFILE_ID>"' "$FROM")
+FROM_BEDROCK_GPT6_LUNA_PROFILE_ID=$(yq '.aws.bedrock.gpt6LunaProfileId // "<BEDROCK_GPT_6_LUNA_PROFILE_ID>"' "$FROM")
 FROM_BEDROCK_GEO_PREFIX=$(yq '.aws.bedrock.geoPrefix // "<BEDROCK_GEO_PREFIX>"' "$FROM")
 FROM_AMP_WORKSPACE_ID=$(yq '.aws.prometheus.workspaceId // "<AMP_WORKSPACE_ID>"' "$FROM")
 FROM_AMP_REMOTE_WRITE_URL=$(yq '.aws.prometheus.remoteWriteUrl // "<AMP_REMOTE_WRITE_URL>"' "$FROM")
@@ -270,6 +278,10 @@ TO_CONNECTIVITY_ACCOUNT_ID=$(yq '.aws.connectivity.accountId' "$CONFIG")
 TO_TG_HTTPS_ARN=$(yq '.aws.nlb.targetGroupHttpsArn' "$CONFIG")
 TO_REDIS_URL=$(yq '.aws.redis.url' "$CONFIG")
 TO_BEDROCK_COHERE_PROFILE_ID=$(yq '.aws.bedrock.cohereEmbedV4ProfileId' "$CONFIG")
+TO_BEDROCK_CLAUDE_OPUS_55_PROFILE_ID=$(yq '.aws.bedrock.claudeOpus55ProfileId // "<BEDROCK_CLAUDE_OPUS_5_5_PROFILE_ID>"' "$CONFIG")
+TO_BEDROCK_GPT6_ASTRA_PROFILE_ID=$(yq '.aws.bedrock.gpt6AstraProfileId // "<BEDROCK_GPT_6_ASTRA_PROFILE_ID>"' "$CONFIG")
+TO_BEDROCK_GPT6_SOL_PROFILE_ID=$(yq '.aws.bedrock.gpt6SolProfileId // "<BEDROCK_GPT_6_SOL_PROFILE_ID>"' "$CONFIG")
+TO_BEDROCK_GPT6_LUNA_PROFILE_ID=$(yq '.aws.bedrock.gpt6LunaProfileId // "<BEDROCK_GPT_6_LUNA_PROFILE_ID>"' "$CONFIG")
 TO_BEDROCK_GEO_PREFIX=$(yq '.aws.bedrock.geoPrefix // "<BEDROCK_GEO_PREFIX>"' "$CONFIG")
 TO_AMP_WORKSPACE_ID=$(yq '.aws.prometheus.workspaceId // "<AMP_WORKSPACE_ID>"' "$CONFIG")
 TO_AMP_REMOTE_WRITE_URL=$(yq '.aws.prometheus.remoteWriteUrl // "<AMP_REMOTE_WRITE_URL>"' "$CONFIG")
@@ -439,6 +451,10 @@ replace_all "<ECR_REGISTRY_PRIMARY>" "$TO_ECR_PRIMARY_FULL"
 replace_all "<ECR_REGISTRY_THIRDPARTY_BARE>" "$TO_ECR_THIRDPARTY"
 replace_all "<REDIS_URL>" "$TO_REDIS_URL"
 replace_all "<BEDROCK_COHERE_EMBED_V4_PROFILE_ID>" "$TO_BEDROCK_COHERE_PROFILE_ID"
+replace_all "<BEDROCK_CLAUDE_OPUS_5_5_PROFILE_ID>" "$TO_BEDROCK_CLAUDE_OPUS_55_PROFILE_ID"
+replace_all "<BEDROCK_GPT_6_ASTRA_PROFILE_ID>" "$TO_BEDROCK_GPT6_ASTRA_PROFILE_ID"
+replace_all "<BEDROCK_GPT_6_SOL_PROFILE_ID>" "$TO_BEDROCK_GPT6_SOL_PROFILE_ID"
+replace_all "<BEDROCK_GPT_6_LUNA_PROFILE_ID>" "$TO_BEDROCK_GPT6_LUNA_PROFILE_ID"
 replace_all "<AWS_ACCOUNT_ID>" "$TO_AWS_ACCOUNT_ID"
 replace_all "<AWS_REGION>" "$TO_AWS_REGION"
 
@@ -534,6 +550,11 @@ fi
 # 3b. Bedrock inference profile ID (before account ID and region, since ARN contains both)
 echo "  Bedrock Cohere Embed v4 profile ID ..."
 replace_all "$FROM_BEDROCK_COHERE_PROFILE_ID" "$TO_BEDROCK_COHERE_PROFILE_ID"
+echo "  Bedrock chat model profile IDs ..."
+replace_all "$FROM_BEDROCK_CLAUDE_OPUS_55_PROFILE_ID" "$TO_BEDROCK_CLAUDE_OPUS_55_PROFILE_ID"
+replace_all "$FROM_BEDROCK_GPT6_ASTRA_PROFILE_ID" "$TO_BEDROCK_GPT6_ASTRA_PROFILE_ID"
+replace_all "$FROM_BEDROCK_GPT6_SOL_PROFILE_ID" "$TO_BEDROCK_GPT6_SOL_PROFILE_ID"
+replace_all "$FROM_BEDROCK_GPT6_LUNA_PROFILE_ID" "$TO_BEDROCK_GPT6_LUNA_PROFILE_ID"
 
 # 3b-2. Bedrock cross-region profile prefix, in context: the bare value (us, eu) is too
 # short to substitute on its own.

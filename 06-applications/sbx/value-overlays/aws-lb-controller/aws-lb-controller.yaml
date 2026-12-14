@@ -4,3 +4,8 @@ serviceAccount:
   name: aws-load-balancer-controller
 vpcId: vpc-07f206251370e1b6f  # Set from: terraform output -raw vpc_id (infrastructure layer)
 region: us-east-1
+
+# The controller creates the load balancers itself, so Terraform's default_tags
+# do not apply to them; this is the Marketplace attribution tag.
+defaultTags:
+  aws-apn-id: pc:7005qj3hh87rxbhj7c4x6hnuf
