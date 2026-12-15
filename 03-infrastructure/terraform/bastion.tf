@@ -121,20 +121,18 @@ resource "aws_instance" "management_server" {
   vpc_security_group_ids = [aws_security_group.management_server.id]
   iam_instance_profile   = aws_iam_instance_profile.ssm_instance.name
 
-  # User data for initial setup
-  # Reads from user-data/management-server.sh and substitutes the hostname variable
-  user_data = base64encode(
-    join("\n", [
-      replace(
-        file("${path.module}/user-data/management-server.sh"),
-        "$${hostname}",
-        "${module.naming.id}-management"
-      ),
-      # CA 9.5 wants this instance replaced on a cadence, not only when the
-      # image moves. The scheduled run bumps this token either way.
-      "# replace-token: ${var.management_server_replace_token}",
-    ])
-  )
+  # Plain text, not base64encode: the provider encodes on the way out and decodes
+  # on read, so a pre-encoded value never matches state and replaces every apply.
+  user_data = join("\n", [
+    replace(
+      file("${path.module}/user-data/management-server.sh"),
+      "$${hostname}",
+      "${module.naming.id}-management"
+    ),
+    # CA 9.5 wants this instance replaced on a cadence, not only when the
+    # image moves. The scheduled run bumps this token either way.
+    "# replace-token: ${var.management_server_replace_token}",
+  ])
 
   # Without this a changed script updates the attribute and never reaches the
   # running instance, so neither the token nor an edit to the script would
