@@ -17,6 +17,10 @@ permissions:
 env:
   # The AWS_REGION repository variable; unset keeps the Terraform default.
   AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  # The Partner Central account id for the suffixed revenue-attribution tag.
+  # A repository variable, not a file: this repository is public and the id is
+  # an installation detail. Unset carries only the unsuffixed key.
+  TF_VAR_marketplace_partner_account_id: ${{ vars.MARKETPLACE_PARTNER_ACCOUNT_ID }}
 
 concurrency:
   group: sbx-deploy
