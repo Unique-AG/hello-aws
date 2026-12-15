@@ -139,9 +139,14 @@ variable "marketplace_product_code" {
 }
 
 variable "marketplace_partner_account_id" {
-  description = "Partner Central AWS account id. Set it to also carry the suffixed key AWS wants for new work. Null carries only the unsuffixed one."
+  description = "Partner Central AWS account id. Set it to also carry the suffixed key AWS wants for new work. Null or empty carries only the unsuffixed one."
   type        = string
   default     = null
+
+  validation {
+    condition     = var.marketplace_partner_account_id == null || can(regex("^$|^[0-9]{12}$", var.marketplace_partner_account_id))
+    error_message = "marketplace_partner_account_id must be a 12-digit AWS account id, or empty."
+  }
 }
 
 variable "marketplace_tag_key" {
