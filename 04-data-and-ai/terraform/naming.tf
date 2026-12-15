@@ -8,7 +8,9 @@ module "naming" {
   layer           = "data-and-ai"
   environment     = var.environment
 
-  aws_account_id   = coalesce(var.aws_account_id, data.aws_caller_identity.current.account_id)
-  aws_region       = var.aws_region
-  semantic_version = var.semantic_version
+
+  marketplace_partner_account_id = var.marketplace_partner_account_id
+  aws_account_id                 = coalesce(var.aws_account_id, data.aws_caller_identity.current.account_id)
+  aws_region                     = var.aws_region
+  semantic_version               = var.semantic_version
 }

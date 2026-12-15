@@ -100,3 +100,9 @@ variable "cloudwatch_log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "marketplace_partner_account_id" {
+  description = "Partner Central AWS account id, for the suffixed revenue-attribution tag. Null carries only the unsuffixed key."
+  type        = string
+  default     = null
+}
