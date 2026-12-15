@@ -144,7 +144,7 @@ variable "marketplace_partner_account_id" {
   default     = null
 
   validation {
-    condition     = var.marketplace_partner_account_id == null || can(regex("^$|^[0-9]{12}$", var.marketplace_partner_account_id))
+    condition     = var.marketplace_partner_account_id == null || can(regex("^$|^[0-9]{12}$", trimspace(var.marketplace_partner_account_id)))
     error_message = "marketplace_partner_account_id must be a 12-digit AWS account id, or empty."
   }
 }
