@@ -18,6 +18,8 @@ module "naming" {
   layer           = "compute"
   environment     = var.environment
 
+
+  marketplace_partner_account_id = var.marketplace_partner_account_id
   # Deterministic (recommended for CI/CD)
   aws_account_id = coalesce(var.aws_account_id, data.aws_caller_identity.current.account_id)
   aws_region     = var.aws_region

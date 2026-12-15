@@ -539,3 +539,9 @@ variable "adopt_existing_aurora_log_group" {
   type        = bool
   default     = false
 }
+
+variable "marketplace_partner_account_id" {
+  description = "Partner Central AWS account id, for the suffixed revenue-attribution tag. Null carries only the unsuffixed key."
+  type        = string
+  default     = null
+}

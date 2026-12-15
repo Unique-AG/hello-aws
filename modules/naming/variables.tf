@@ -138,6 +138,12 @@ variable "marketplace_product_code" {
   default     = "pc:7005qj3hh87rxbhj7c4x6hnuf"
 }
 
+variable "marketplace_partner_account_id" {
+  description = "Partner Central AWS account id. Set it to also carry the suffixed key AWS wants for new work. Null carries only the unsuffixed one."
+  type        = string
+  default     = null
+}
+
 variable "marketplace_tag_key" {
   description = "Tag key for revenue attribution. AWS prefers aws-apn-id-<Partner Central account id> for new work and still honours the unsuffixed key, which carries no account id."
   type        = string
