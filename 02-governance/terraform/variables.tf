@@ -87,3 +87,9 @@ variable "installation_size" {
     error_message = "installation_size must be small, medium or large."
   }
 }
+
+variable "marketplace_partner_account_id" {
+  description = "Partner Central AWS account id, for the suffixed revenue-attribution tag. Null carries only the unsuffixed key."
+  type        = string
+  default     = null
+}
