@@ -15,21 +15,29 @@ at your own tenant, and run.**
 | Public SDK | `@smoke` | ingestion retrieval: an ingested document comes back, asked of each index separately |
 | API (GraphQL) | `@smoke @conduct` | Conduct: code runs in the sandbox, the workspace persists across turns, a generated file is stored |
 | Browser (Chromium) | `@smoke @conduct` | Conduct: the answer renders a code-execution card |
-| API (GraphQL) | load | chat answer time under a driven arrival rate — `load/chat.js`, run by k6, not Playwright |
+| API + Public SDK | load | five scenarios under a driven arrival rate — `load/*.js`, run by k6, not Playwright |
 
 ## Load test
 
-`load/chat.js` measures how long a question takes to be answered, at the
-gateway, under a fixed arrival rate. It is a separate tool (k6) because
-Playwright's parallelism is workers rather than arrival rate and it has no
-percentile machinery. It gates release publication; the pass rule, the driven
+Five suites measure how long the platform takes under a fixed arrival rate:
+`chat`, `ingestion`, `retrieval`, `agent` and `model`. k6 rather than
+Playwright, because Playwright's parallelism is workers rather than arrival
+rate and it has no percentile machinery.
+
+`chat` gates release publication; the other four are driven by the quarterly
+run through the `suite` input on `load-test.yaml`. The pass rule, the driven
 load and the cost per run are in
 [`docs/load-testing.md`](../docs/load-testing.md).
 
 ```bash
 set -a; . ./.env; set +a       # k6 reads the process environment, not .env
-k6 run load/chat.js
+k6 run load/chat.js            # or ingestion, retrieval, agent, model
 ```
+
+`retrieval` and `model` authenticate as a public-API caller rather than with
+the service-user token, so they need `PUBLIC_API_*` set; `model` also needs
+`LOAD_MODEL` and `LOAD_MODEL_API_KEY`. Each suite names what it is missing
+rather than driving load against nothing.
 
 It shares the `e2e-aws-suite` concurrency group with the Playwright suites:
 one tenant and one test user cannot serve two at once, and a competing suite
