@@ -34,6 +34,11 @@ cloudwatch_log_retention_days = 7
 enable_ssm_endpoints            = true
 enable_management_server        = true
 management_server_instance_type = "t3.medium" # Upgraded from t3.micro for better performance (4 GB RAM vs 1 GB)
+# Pinned rather than following the latest-AL2023 pointer: Amazon republishes
+# weekly, and every publish plans a replacement that holds all advances.
+management_server_ami = "ami-077b05da33b42e8ba" # al2023-ami-2023.12.20261211.0-kernel-6.18-x86_64
+# Bumped by the scheduled run; any change replaces the instance.
+management_server_replace_token = "2026-12-15-49466025019-1"
 management_server_disk_size     = 30
 management_server_monitoring    = false
 

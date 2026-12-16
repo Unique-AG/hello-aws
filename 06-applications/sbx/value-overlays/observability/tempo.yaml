@@ -1,9 +1,10 @@
 replicas: 1
 
 tempo:
-  # Fully qualified: the chart has no registry key, and grafana/tempo is
-  # published to Docker Hub only, which this cluster cannot fetch layers from.
-  repository: <ECR_REGISTRY_THIRDPARTY_BARE>/mirror/grafana/tempo
+  # grafana/tempo is published to Docker Hub only, which this cluster cannot
+  # fetch layers from. Chart 1.24 added registry, defaulting to docker.io.
+  registry: <ECR_REGISTRY_THIRDPARTY_BARE>
+  repository: mirror/grafana/tempo
   metricsGenerator:
     enabled: true
     remoteWriteUrl: "http://kube-prometheus-stack-prometheus.unique:9090/api/v1/write"

@@ -33,19 +33,6 @@ resource "aws_security_group" "ingress_nlb" {
   }
 }
 
-# Allow inbound HTTP from CloudFront ALB
-resource "aws_security_group_rule" "ingress_nlb_http_from_cloudfront_alb" {
-  count = var.enable_ingress_nlb ? 1 : 0
-
-  type                     = "ingress"
-  description              = "Allow HTTP from CloudFront ALB"
-  from_port                = 80
-  to_port                  = 80
-  protocol                 = "tcp"
-  source_security_group_id = aws_security_group.alb_cloudfront[0].id
-  security_group_id        = aws_security_group.ingress_nlb[0].id
-}
-
 # Allow inbound HTTPS from CloudFront ALB
 resource "aws_security_group_rule" "ingress_nlb_https_from_cloudfront_alb" {
   count = var.enable_ingress_nlb ? 1 : 0
@@ -106,30 +93,6 @@ resource "aws_lb" "ingress_nlb" {
 # AWS Load Balancer Controller manages target registration
 # via TargetGroupBinding CRDs — no static targets needed here.
 
-resource "aws_lb_target_group" "ingress_http" {
-  count = var.enable_ingress_nlb ? 1 : 0
-
-  name        = "${module.naming.id_short}-ing-http"
-  port        = 80
-  protocol    = "TCP"
-  target_type = "ip"
-  vpc_id      = aws_vpc.main.id
-
-  health_check {
-    enabled             = true
-    healthy_threshold   = 2
-    unhealthy_threshold = 2
-    interval            = 30
-    protocol            = "TCP"
-  }
-
-  deregistration_delay = 30
-
-  tags = {
-    Name = "${module.naming.id}-ingress-http-tg"
-  }
-}
-
 resource "aws_lb_target_group" "ingress_https" {
   count = var.enable_ingress_nlb ? 1 : 0
 
@@ -157,19 +120,6 @@ resource "aws_lb_target_group" "ingress_https" {
 #######################################
 # Listeners
 #######################################
-
-resource "aws_lb_listener" "ingress_http" {
-  count = var.enable_ingress_nlb ? 1 : 0
-
-  load_balancer_arn = aws_lb.ingress_nlb[0].arn
-  port              = 80
-  protocol          = "TCP"
-
-  default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.ingress_http[0].arn
-  }
-}
 
 resource "aws_lb_listener" "ingress_https" {
   count = var.enable_ingress_nlb ? 1 : 0

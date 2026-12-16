@@ -21,7 +21,10 @@ resources:
             - name: create-db
               # Docker Hub serves blobs from an in-region S3 bucket the gateway
               # endpoint policy does not allow, so pull through the cache.
-              image: <ECR_REGISTRY_THIRDPARTY_BARE>/public.ecr.aws/docker/library/postgres:17
+              # alpine, and pinned: this runs psql against Aurora and never serves
+              # a database, so it tracks the newest supported major, not the
+              # server's. The Debian image ships a key the scan gates on.
+              image: <ECR_REGISTRY_THIRDPARTY_BARE>/public.ecr.aws/docker/library/postgres:18.7-alpine
               command:
                 - sh
                 - -c

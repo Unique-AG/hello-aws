@@ -94,18 +94,6 @@ resource "aws_security_group_rule" "alb_cloudfront_https_egress" {
   security_group_id        = aws_security_group.alb_cloudfront[0].id
 }
 
-resource "aws_security_group_rule" "alb_cloudfront_http_egress" {
-  count = var.enable_ingress_nlb ? 1 : 0
-
-  type                     = "egress"
-  description              = "Allow HTTP outbound to Ingress NLB"
-  from_port                = 80
-  to_port                  = 80
-  protocol                 = "tcp"
-  source_security_group_id = aws_security_group.ingress_nlb[0].id
-  security_group_id        = aws_security_group.alb_cloudfront[0].id
-}
-
 # Internal ALB for CloudFront VPC Origin
 # This ALB forwards traffic to the Ingress NLB
 resource "aws_lb" "cloudfront" {
@@ -200,9 +188,8 @@ resource "aws_lb_target_group_attachment" "ingress_nlb" {
   target_id        = data.aws_network_interface.ingress_nlb[count.index].private_ip
   port             = 443
 
-  lifecycle {
-    create_before_destroy = true
-  }
+  # Deliberately no create_before_destroy: both sides of a replacement name the
+  # same target, so the create no-ops and the destroy then deregisters it.
 }
 
 #######################################

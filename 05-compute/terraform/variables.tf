@@ -259,3 +259,9 @@ variable "karpenter_namespace" {
   type        = string
   default     = "unique"
 }
+
+variable "marketplace_partner_account_id" {
+  description = "Partner Central AWS account id, for the suffixed revenue-attribution tag. Null carries only the unsuffixed key."
+  type        = string
+  default     = null
+}

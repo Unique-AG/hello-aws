@@ -46,13 +46,13 @@ artifacts:
     digest: sha256:58a6c186ce78ba04d58bfe2a927eff296ba733a430df09645d56cdc158f3ba08
     target: mirror/grafana/loki:3.4.2
 
-  - source: grafana/alloy:v1.7.0
-    digest: sha256:afcc9d32975dd567b2e7c87f0c2f0e4ebf9385ecc36e1c0d44ba42de6dcf291c
-    target: mirror/grafana/alloy:v1.7.0
+  - source: grafana/alloy:v1.22.1
+    digest: sha256:74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9
+    target: mirror/grafana/alloy:v1.22.1
 
-  - source: grafana/tempo:2.6.1
-    digest: sha256:ef4384fce6e8ad22b95b243d8fc165628cda655376fd50e7850536ad89d71d50
-    target: mirror/grafana/tempo:2.6.1
+  - source: grafana/tempo:2.9.0
+    digest: sha256:65a5789759435f1ef696f1953258b9bbdb18eb571d5ce711ff812d2e128288a4
+    target: mirror/grafana/tempo:2.9.0
 
   # Loki's gateway. The unprivileged variant is not on public.ecr.aws.
   - source: nginxinc/nginx-unprivileged:1.31-alpine

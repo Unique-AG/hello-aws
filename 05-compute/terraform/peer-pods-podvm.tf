@@ -44,7 +44,6 @@ resource "aws_iam_instance_profile" "podvm" {
 # The adaptor launches from this template, so the AMI, instance type, security
 # group and instance profile all come from here rather than peer-pods values.
 resource "aws_launch_template" "podvm" {
-  #checkov:skip=CKV_AWS_341: see docs/security-baseline.md
   count = local.podvm_count
 
   name          = "${module.naming.id}-podvm"

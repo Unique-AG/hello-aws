@@ -317,11 +317,6 @@ output "ingress_nlb_security_group_id" {
   value       = try(aws_security_group.ingress_nlb[0].id, null)
 }
 
-output "ingress_target_group_http_arn" {
-  description = "ARN of the Ingress HTTP target group (for TargetGroupBinding)"
-  value       = try(aws_lb_target_group.ingress_http[0].arn, null)
-}
-
 output "ingress_target_group_https_arn" {
   description = "ARN of the Ingress HTTPS target group (for TargetGroupBinding)"
   value       = try(aws_lb_target_group.ingress_https[0].arn, null)

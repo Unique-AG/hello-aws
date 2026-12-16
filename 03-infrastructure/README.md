@@ -81,7 +81,7 @@ An optional EC2 management server provides:
 
 The infrastructure layer manages the full ingress load balancing stack, keeping networking resources independent of EKS:
 
-- **Ingress NLB**: Internal Network Load Balancer with IP-type target groups (TCP ports 80 and 443). The AWS Load Balancer Controller (deployed in the applications layer) registers ingress controller pod IPs via `TargetGroupBinding` CRDs — no manual target registration needed.
+- **Ingress NLB**: Internal Network Load Balancer with an IP-type target group (TCP port 443). The AWS Load Balancer Controller (deployed in the applications layer) registers ingress controller pod IPs via `TargetGroupBinding` CRDs — no manual target registration needed.
 - **CloudFront ALB**: Internal Application Load Balancer for CloudFront VPC Origin. Receives HTTPS traffic from CloudFront and forwards to the Ingress NLB. The security group admits CloudFront's service security group when `alb_ingress_from_cloudfront_service_sg` is set, and the managed prefix list otherwise.
 - **ACM Certificate**: Wildcard certificate for the internal ALB (e.g., `*.sbx.example.com`), used for TLS termination.
 - **CloudFront VPC Origin**: Created from the internal ALB, shared with the connectivity account via AWS RAM for CloudFront distribution configuration.
@@ -202,10 +202,10 @@ When a `transit_gateway_id` is provided (shared via AWS RAM from a connectivity 
 
 ### Ingress NLB
 
-- **Security Group**: Inbound HTTP/HTTPS from the CloudFront ALB (SG-scoped rules), outbound to EKS pods (primary + secondary CIDR when enabled)
+- **Security Group**: Inbound HTTPS from the CloudFront ALB (SG-scoped rules), outbound to EKS pods (primary + secondary CIDR when enabled)
 - **Network Load Balancer**: Internal, cross-zone enabled, private subnets
-- **Target Groups**: HTTP (port 80) and HTTPS (port 443), IP target type, TCP protocol
-- **Listeners**: Port 80 → HTTP target group, port 443 → HTTPS target group
+- **Target Group**: HTTPS (port 443), IP target type, TCP protocol
+- **Listener**: Port 443 → HTTPS target group
 
 **Why cross-zone is on.** The NLB's targets are the Kong gateway pods, bound to
 the target groups by the `TargetGroupBinding` resources in
@@ -243,7 +243,7 @@ rather than a `check` block, which would only warn.
 ### ALB for CloudFront
 
 - **CloudFront ALB**: Internal, HTTPS ingress only. The security group admits CloudFront's service security group when `alb_ingress_from_cloudfront_service_sg` is set, which admits only distributions reaching this VPC origin; otherwise it admits the CloudFront managed prefix list, which is every CloudFront edge address. CloudFront creates that group with the VPC origin, so a first apply uses the prefix list. The sandbox sets the flag true because its origin exists; rebuilding that environment from nothing needs one apply with it false.
-- **Target Group**: Forwards to Ingress NLB IPs (read from the NLB's ENIs), HTTP port 80
+- **Target Group**: Forwards to Ingress NLB IPs (read from the NLB's ENIs), HTTPS port 443
 - **Health check**: `GET /` with matcher `200-404`. The ingress gateway answers `404`
   to an unrouted path, so 404 is the healthy response here and narrowing the matcher
   would fail every target. A stricter check needs a route that returns 200 first.
@@ -461,7 +461,7 @@ After deployment:
 
 ### Ingress NLB
 - `ingress_nlb_dns_name`, `ingress_nlb_arn`, `ingress_nlb_security_group_id`
-- `ingress_target_group_http_arn`, `ingress_target_group_https_arn`
+- `ingress_target_group_https_arn`
 
 ### ALB
 - `cloudfront_alb_arn`, `cloudfront_alb_dns_name`, `cloudfront_alb_security_group_id`
