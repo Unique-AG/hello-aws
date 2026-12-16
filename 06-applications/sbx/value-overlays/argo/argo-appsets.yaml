@@ -43,9 +43,27 @@ applicationsets:
         {{- if hasKey .spec "additionalValues" }}
         {{- .spec.additionalValues | toYaml | nindent 2 }}
         {{- end }}
-        {{- if hasKey .spec "ignoreDifferences" }}
+        {{- $respectsIgnore := false }}
+        {{- if hasKey .spec "syncOptions" }}
+        {{- range .spec.syncOptions }}{{- if eq . "RespectIgnoreDifferences=true" }}{{- $respectsIgnore = true }}{{- end }}{{- end }}
+        {{- end }}
+        {{- if or (not $respectsIgnore) (hasKey .spec "ignoreDifferences") }}
         ignoreDifferences:
+          {{- if not $respectsIgnore }}
+          # Self-heal then leaves a hand-set replica count alone, while the next
+          # sync a release causes still restores the count in Git.
+          - group: apps
+            kind: Deployment
+            jsonPointers:
+              - /spec/replicas
+          - group: apps
+            kind: StatefulSet
+            jsonPointers:
+              - /spec/replicas
+          {{- end }}
+          {{- if hasKey .spec "ignoreDifferences" }}
           {{- .spec.ignoreDifferences | toYaml | nindent 4 }}
+          {{- end }}
         {{- end }}
         {{- if or .spec.autoSync (hasKey .spec "syncOptions") }}
         syncPolicy:
@@ -113,9 +131,27 @@ applicationsets:
         {{- if hasKey .spec "additionalValues" }}
         {{- .spec.additionalValues | toYaml | nindent 2 }}
         {{- end }}
-        {{- if hasKey .spec "ignoreDifferences" }}
+        {{- $respectsIgnore := false }}
+        {{- if hasKey .spec "syncOptions" }}
+        {{- range .spec.syncOptions }}{{- if eq . "RespectIgnoreDifferences=true" }}{{- $respectsIgnore = true }}{{- end }}{{- end }}
+        {{- end }}
+        {{- if or (not $respectsIgnore) (hasKey .spec "ignoreDifferences") }}
         ignoreDifferences:
+          {{- if not $respectsIgnore }}
+          # Self-heal then leaves a hand-set replica count alone, while the next
+          # sync a release causes still restores the count in Git.
+          - group: apps
+            kind: Deployment
+            jsonPointers:
+              - /spec/replicas
+          - group: apps
+            kind: StatefulSet
+            jsonPointers:
+              - /spec/replicas
+          {{- end }}
+          {{- if hasKey .spec "ignoreDifferences" }}
           {{- .spec.ignoreDifferences | toYaml | nindent 4 }}
+          {{- end }}
         {{- end }}
         {{- if or .spec.autoSync (hasKey .spec "syncOptions") }}
         syncPolicy:
@@ -185,9 +221,27 @@ applicationsets:
         {{- if hasKey .spec "additionalValues" }}
         {{- .spec.additionalValues | toYaml | nindent 2 }}
         {{- end }}
-        {{- if hasKey .spec "ignoreDifferences" }}
+        {{- $respectsIgnore := false }}
+        {{- if hasKey .spec "syncOptions" }}
+        {{- range .spec.syncOptions }}{{- if eq . "RespectIgnoreDifferences=true" }}{{- $respectsIgnore = true }}{{- end }}{{- end }}
+        {{- end }}
+        {{- if or (not $respectsIgnore) (hasKey .spec "ignoreDifferences") }}
         ignoreDifferences:
+          {{- if not $respectsIgnore }}
+          # Self-heal then leaves a hand-set replica count alone, while the next
+          # sync a release causes still restores the count in Git.
+          - group: apps
+            kind: Deployment
+            jsonPointers:
+              - /spec/replicas
+          - group: apps
+            kind: StatefulSet
+            jsonPointers:
+              - /spec/replicas
+          {{- end }}
+          {{- if hasKey .spec "ignoreDifferences" }}
           {{- .spec.ignoreDifferences | toYaml | nindent 4 }}
+          {{- end }}
         {{- end }}
         {{- if or .spec.autoSync (hasKey .spec "syncOptions") }}
         syncPolicy:

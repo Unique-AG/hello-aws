@@ -38,8 +38,3 @@ spec:
                 authenticationRef:
                   kind: TriggerAuthentication
                   name: rabbitmqcluster-chat-unique-user
-  ignoreDifferences:
-    - group: "apps"
-      kind: Deployment
-      jsonPointers:
-        - /spec/replicas
