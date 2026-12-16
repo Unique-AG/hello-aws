@@ -376,7 +376,7 @@ A later push to the deploy branch also clears it, since a new revision starts a 
 
 ### Chat Applications (22)
 
-All chat apps have `autoSync: false`. They include:
+All chat apps have `autoSync: true`, so a merged change to any of them reaches the cluster without a manual sync. They include:
 
 **Backend Services:** scope-management, chat, ingestion, ingestion-worker, ingestion-worker-chat,
 app-repository, configuration, event-socket, speech, webhook-scheduler, webhook-worker,
