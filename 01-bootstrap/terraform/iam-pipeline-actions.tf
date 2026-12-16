@@ -83,9 +83,8 @@ locals {
     "iam:GetPolicyVersion", "iam:GetRole", "iam:GetRolePolicy", "iam:GetUser",
     "iam:GetUserPolicy", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfileTags",
     "iam:ListInstanceProfilesForRole", "iam:ListOpenIDConnectProviderTags",
-    "iam:ListPolicyTags", "iam:ListPolicyVersions", "iam:ListRolePolicies", "iam:ListRoles",
-    "iam:ListRoleTags",
-    "iam:ListUserPolicies", "iam:ListUserTags", "iam:ListUsers",
+    "iam:ListPolicyTags", "iam:ListPolicyVersions", "iam:ListRolePolicies", "iam:ListRoleTags",
+    "iam:ListRoles", "iam:ListUserPolicies", "iam:ListUserTags", "iam:ListUsers",
     # inspector2
     "inspector2:BatchGetAccountStatus", "inspector2:ListAccountPermissions",
     # kms
@@ -123,8 +122,8 @@ locals {
     # sqs
     "sqs:GetQueueAttributes", "sqs:GetQueueUrl", "sqs:ListQueueTags", "sqs:ListQueues",
     # ssm
-    "ssm:DescribeDocument", "ssm:GetDocument", "ssm:GetParameter", "ssm:GetParameters",
-    "ssm:ListTagsForResource",
+    "ssm:DescribeDocument", "ssm:DescribeDocumentPermission", "ssm:GetDocument",
+    "ssm:GetParameter", "ssm:GetParameters", "ssm:ListTagsForResource",
     # sts
     "sts:GetCallerIdentity",
   ]
