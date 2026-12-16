@@ -545,3 +545,9 @@ variable "marketplace_partner_account_id" {
   type        = string
   default     = null
 }
+
+variable "aurora_apply_immediately" {
+  description = "Apply Aurora modifications at once rather than in the maintenance window"
+  type        = bool
+  default     = false
+}
