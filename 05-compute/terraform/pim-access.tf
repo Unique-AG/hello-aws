@@ -2,9 +2,10 @@
 #
 # The roles are created by the governance layer in another repository, and the
 # suffix Identity Center gives each one is not known here, so they are looked
-# up rather than named. An account that carries none of them simply gets no
-# entries; ProductEngineer, for one, exists only in Global installations. The
-# check below separates that case from a profile name that matches nothing.
+# up rather than named. The names come from the governance layer and arrive with
+# it, so an account that has not been assigned them simply gets no entries:
+# sandbox accounts never are, and ProductEngineer exists only in Global
+# installations.
 
 locals {
   # Permission set -> the Kubernetes group that 06-applications binds.
@@ -31,22 +32,13 @@ data "aws_iam_roles" "pim" {
   path_prefix = "/aws-reserved/sso.amazonaws.com/"
 }
 
-# Every Identity Center role in the account, so the check can tell "this
-# account has no such roles" from "the profile names match none of them".
-data "aws_iam_roles" "sso" {
-  path_prefix = "/aws-reserved/sso.amazonaws.com/"
-}
-
-# Without this the two cases are one code path: no match means no entry, an
-# empty plan and a green apply, and nobody holds the access they were granted.
+# Only where the entries are expected. Sandbox accounts are assigned none of
+# these permission sets by design, so there the absence is the correct answer.
 check "pim_profiles_match_an_identity_center_role" {
   assert {
-    condition = length(local.pim_role_arns) > 0 || length(data.aws_iam_roles.sso.names) == 0
-    # The names are deliberately counted and not printed: this repository is
-    # public and so are its CI logs.
+    condition = !var.pim_access_entries_expected || length(local.pim_role_arns) > 0
     error_message = format(
-      "No cluster access entry was created, but this account carries %d Identity Center role(s) that no pim_profiles key (%s) matches. Compare those keys against the permission set names with: aws iam list-roles --path-prefix /aws-reserved/sso.amazonaws.com/",
-      length(data.aws_iam_roles.sso.names),
+      "This installation expects cluster access entries for the engineering roles and none was created: no Identity Center role matches a pim_profiles key (%s). The permission set names are set by the governance layer and may have been renamed. Compare them with: aws iam list-roles --path-prefix /aws-reserved/sso.amazonaws.com/",
       join(", ", sort(keys(local.pim_profiles))),
     )
   }
