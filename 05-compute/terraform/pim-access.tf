@@ -2,9 +2,9 @@
 #
 # The roles are created by the governance layer in another repository, and the
 # suffix Identity Center gives each one is not known here, so they are looked
-# up rather than named. The lookup returning nothing is expected: sandbox
-# accounts carry none of these roles, and ProductEngineer exists only in Global
-# installations. An account that has none simply gets no entries.
+# up rather than named. An account that carries none of them simply gets no
+# entries; ProductEngineer, for one, exists only in Global installations. The
+# check below separates that case from a profile name that matches nothing.
 
 locals {
   # Permission set -> the Kubernetes group that 06-applications binds.
@@ -29,6 +29,26 @@ data "aws_iam_roles" "pim" {
 
   name_regex  = "^AWSReservedSSO_${each.key}_[0-9a-f]+$"
   path_prefix = "/aws-reserved/sso.amazonaws.com/"
+}
+
+# Every Identity Center role in the account, so the check can tell "this
+# account has no such roles" from "the profile names match none of them".
+data "aws_iam_roles" "sso" {
+  path_prefix = "/aws-reserved/sso.amazonaws.com/"
+}
+
+# Without this the two cases are one code path: no match means no entry, an
+# empty plan and a green apply, and nobody holds the access they were granted.
+check "pim_profiles_match_an_identity_center_role" {
+  assert {
+    condition = length(local.pim_role_arns) > 0 || length(data.aws_iam_roles.sso.names) == 0
+    error_message = format(
+      "No cluster access entry was created, but this account carries %d Identity Center role(s): %s. None matches a pim_profiles key (%s). Align the keys with the permission set names, or confirm that none of these profiles belongs on this cluster.",
+      length(data.aws_iam_roles.sso.names),
+      join(", ", sort(tolist(data.aws_iam_roles.sso.names))),
+      join(", ", sort(keys(local.pim_profiles))),
+    )
+  }
 }
 
 # The ARN keeps its path. Access entries accept one; it is the aws-auth
