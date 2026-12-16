@@ -1,6 +1,8 @@
 spec:
   name: backend-service-ingestion-worker-chat
   autoSync: true
+  # KEDA owns this workload's replica count, not Git.
+  ignoreReplicaDrift: true
   sources:
     - repoURL: ghcr.io/unique-ag/helm-charts
       chart: backend-service
