@@ -100,6 +100,10 @@ resource "aws_rds_cluster" "postgres" {
   # this; it gates such an upgrade, it does not schedule one.
   allow_major_version_upgrade = true
 
+  # Left false, RDS parks the modification in the maintenance window and the
+  # apply still reports success, so this layer's own plan cannot converge.
+  apply_immediately = var.aurora_apply_immediately
+
   tags = merge(local.backup_tag, {
     Name                  = "aurora-${module.naming.id}-postgres"
     Purpose               = "postgresql-database"
@@ -121,6 +125,7 @@ resource "aws_rds_cluster_instance" "postgres" {
   engine             = aws_rds_cluster.postgres.engine
   engine_version     = aws_rds_cluster.postgres.engine_version
 
+  apply_immediately               = var.aurora_apply_immediately
   auto_minor_version_upgrade      = true
   performance_insights_enabled    = var.aurora_performance_insights_enabled
   performance_insights_kms_key_id = var.aurora_performance_insights_enabled ? local.infrastructure.kms_key_general_arn : null

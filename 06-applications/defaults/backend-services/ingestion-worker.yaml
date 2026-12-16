@@ -84,3 +84,10 @@ volumes:
   - emptyDir:
       sizeLimit: 20Gi
     name: tmp-volume
+
+routes:
+  # Not reached through the gateway. Left on, the chart renders a route pair at
+  # its own default gateway namespace, which is not where the gateway lives.
+  paths:
+    default:
+      enabled: false

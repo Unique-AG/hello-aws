@@ -103,3 +103,10 @@ volumeMounts:
     name: tmp-volume
   - mountPath: /artifacts/docling-models
     name: docling-models
+
+routes:
+  # Not reached through the gateway. Left on, the chart renders a route pair at
+  # its own default gateway namespace, which is not where the gateway lives.
+  paths:
+    default:
+      enabled: false
