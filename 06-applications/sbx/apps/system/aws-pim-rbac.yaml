@@ -64,8 +64,10 @@ spec:
                   - apiGroups: ["external-secrets.io"]
                     resources: ["clusterpushsecrets", "clustersecretstores", "externalsecrets", "pushsecrets", "secretstores"]
                     verbs: ["get", "list", "watch"]
+                  # fakes and clustergenerators are left out: a Fake carries its
+                  # values in spec.data, and a ClusterGenerator embeds a fakeSpec.
                   - apiGroups: ["generators.external-secrets.io"]
-                    resources: ["acraccesstokens", "clustergenerators", "ecrauthorizationtokens", "fakes", "gcraccesstokens", "githubaccesstokens", "grafanas", "passwords", "quayaccesstokens", "vaultdynamicsecrets", "webhooks"]
+                    resources: ["acraccesstokens", "ecrauthorizationtokens", "gcraccesstokens", "githubaccesstokens", "grafanas", "passwords", "quayaccesstokens", "vaultdynamicsecrets", "webhooks"]
                     verbs: ["get", "list", "watch"]
                   - apiGroups: ["rabbitmq.com"]
                     resources: ["rabbitmqclusters", "rabbitmqclusters/finalizers"]
