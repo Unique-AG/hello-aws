@@ -34,6 +34,12 @@ on:
         description: "How long to drive, as a k6 duration (e.g. 10m)"
         required: false
         type: string
+      suite:
+        description: "Scenario to drive. The release gate always drives chat."
+        required: false
+        default: chat
+        type: choice
+        options: [chat, ingestion, retrieval, agent, model]
   workflow_call:
     inputs:
       release_candidate:
@@ -46,6 +52,9 @@ on:
         required: false
         type: string
       duration:
+        required: false
+        type: string
+      suite:
         required: false
         type: string
   # Sent by the monorepo's release workflow when a release is cut, so the
@@ -66,7 +75,11 @@ jobs:
       E2E_SECRET_ID: manual-e2e-aws-credentials
       # Precedence: explicit input, then the dispatch payload, then the
       # documented baseline. Keep the defaults in step with docs/load-testing.md.
-      LOAD_RATE_PER_MINUTE: ${{ inputs.rate_per_minute || github.event.client_payload.rate_per_minute || '6' }}
+      # The release gate and the dispatch default both drive chat; the quarterly
+      # run picks a scenario. Left empty the rate is each suite's own default,
+      # because a rate that suits chat is wrong for retrieval.
+      SUITE: ${{ inputs.suite || github.event.client_payload.suite || 'chat' }}
+      LOAD_RATE_PER_MINUTE: ${{ inputs.rate_per_minute || github.event.client_payload.rate_per_minute || '' }}
       LOAD_DURATION: ${{ inputs.duration || github.event.client_payload.duration || '10m' }}
       RELEASE_CANDIDATE: ${{ inputs.release_candidate || github.event.client_payload.release_candidate || '' }}
       RELEASE_TAG: ${{ inputs.release_tag || github.event.client_payload.release_tag || '' }}
@@ -209,12 +222,18 @@ jobs:
           echo "::error::The deployment did not serve ${READY_CONSECUTIVE} consecutive checks within ${READY_BUDGET_SECONDS}s. This is a reachability failure, not a slow deployment."
           exit 1
 
-      - name: Drive the chat scenario
+      - name: Drive the scenario
         # k6 exits non-zero when a threshold is breached. The evidence is built
         # either way, so a FAIL is recorded rather than lost with the job.
         continue-on-error: true
         working-directory: e2e
-        run: k6 run load/chat.js
+        run: |
+          set -euo pipefail
+          if [[ ! -f "load/${SUITE}.js" ]]; then
+            echo "::error::No such suite: ${SUITE}."
+            exit 1
+          fi
+          k6 run "load/${SUITE}.js"
 
       - name: Publish load evidence
         # Numbers only. Artifacts are public on this repository, so no answer
