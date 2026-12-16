@@ -265,3 +265,9 @@ variable "marketplace_partner_account_id" {
   type        = string
   default     = null
 }
+
+variable "pim_access_entries_expected" {
+  description = "This installation is assigned the engineering permission sets, so warn if no cluster access entry is created"
+  type        = bool
+  default     = false
+}
