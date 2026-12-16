@@ -130,7 +130,9 @@ export default function (data) {
       if (isFinite(finishedAt)) lastFinishedAt = finishedAt;
       if (!m.segmentKind || m.segmentKind === 'ANSWER') {
         answer = m;
-      } else {
+      } else if (m.segmentKind === 'PROCESS') {
+        // Only PROCESS is intermediate work. PREFACE and ELICITATION would let a
+        // plain answer clear MIN_STEPS, which is the turn this suite must fail.
         steps += 1;
       }
     }
