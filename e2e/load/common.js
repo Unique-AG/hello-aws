@@ -52,8 +52,9 @@ export function serviceToken() {
   return token;
 }
 
-// The public SDK authenticates per caller rather than by bearer alone.
-export function sdkHeaders() {
+// The public SDK authenticates per caller rather than by bearer alone. A
+// caller with its own key passes it, so PUBLIC_API_KEY is not also required.
+export function sdkHeaders(bearer) {
   return {
     Accept: '*/*',
     'Content-Type': 'application/json',
@@ -61,7 +62,7 @@ export function sdkHeaders() {
     'x-company-id': required('PUBLIC_API_COMPANY_ID'),
     'x-user-id': required('PUBLIC_API_USER_ID'),
     'x-app-id': required('PUBLIC_API_APP_ID'),
-    Authorization: `Bearer ${required('PUBLIC_API_KEY')}`,
+    Authorization: `Bearer ${bearer || required('PUBLIC_API_KEY')}`,
   };
 }
 

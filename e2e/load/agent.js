@@ -92,7 +92,7 @@ export default function (data) {
   // Each assistant segment is seen once, the moment it is first observed as
   // complete. Re-counting one on the next poll would invent steps.
   const seen = {};
-  let lastAt = started;
+  let lastFinishedAt = NaN;
   let steps = 0;
   let firstAt = null;
   let answer = null;
@@ -106,23 +106,28 @@ export default function (data) {
     if (!page.ok) continue;
     const nodes = (page.data && page.data.paginatedMessage && page.data.paginatedMessage.nodes) || [];
 
-    // Oldest first, so step times follow the order the agent worked in.
+    // Oldest first by completion, not by creation: a step is measured between
+    // completedAt values, so the order has to be the order they finished in.
     const done = nodes
       .filter((m) => m.role === 'ASSISTANT' && m.completedAt)
       .slice()
-      .reverse();
+      .sort((a, b) => Date.parse(a.completedAt) - Date.parse(b.completedAt));
 
     for (const m of done) {
       if (seen[m.id]) continue;
       seen[m.id] = true;
-      const now = Date.now();
+      const finishedAt = Date.parse(m.completedAt);
       if (firstAt === null) {
-        firstAt = now;
-        firstSegmentMs.add(now - started);
+        // Client clock, end to end; agent_first_segment_ms is the only metric
+        // that crosses from the turn start to the server's timeline.
+        firstAt = Date.now();
+        firstSegmentMs.add(firstAt - started);
+      } else if (isFinite(finishedAt) && isFinite(lastFinishedAt)) {
+        // Both ends on the server clock, so several segments seen in one poll
+        // no longer record about zero and flatter the p95.
+        stepMs.add(Math.max(0, finishedAt - lastFinishedAt));
       }
-      // Time from the previous segment to this one: how long that step took.
-      stepMs.add(now - lastAt);
-      lastAt = now;
+      if (isFinite(finishedAt)) lastFinishedAt = finishedAt;
       if (!m.segmentKind || m.segmentKind === 'ANSWER') {
         answer = m;
       } else {

@@ -9,7 +9,7 @@
 import http from 'k6/http';
 import { Trend, Rate, Counter } from 'k6/metrics';
 import {
-  opt, required, PUBLIC_SDK, arrivalScenario,
+  opt, required, PUBLIC_SDK, sdkHeaders, arrivalScenario,
   SUMMARY_TREND_STATS, buildEvidence,
 } from './common.js';
 
@@ -26,7 +26,12 @@ const TARGET_ERROR_RATE = Number(opt('LOAD_TARGET_ERROR_RATE', '0.02'));
 const REQUEST_TIMEOUT_MS = Number(opt('LOAD_REQUEST_TIMEOUT_MS', '60000'));
 // The gateway speaks the OpenAI shape. The default is where it sits behind the
 // public API; set this when the quarterly run drives it somewhere else.
-const MODEL_URL = opt('LOAD_MODEL_URL', `${PUBLIC_SDK}/chat/completions`);
+const MODEL_URL_OVERRIDE = opt('LOAD_MODEL_URL', '');
+const MODEL_URL = MODEL_URL_OVERRIDE || `${PUBLIC_SDK}/chat/completions`;
+// The public API authenticates per caller, so the default path needs the
+// PUBLIC_API_* headers beside the bearer. An override is driven somewhere that
+// does not, and carries the bearer alone.
+const VIA_PUBLIC_API = MODEL_URL_OVERRIDE === '';
 const MODEL = opt('LOAD_MODEL', '');
 const MAX_TOKENS = Number(opt('LOAD_MAX_TOKENS', '64'));
 const PROMPT = opt('LOAD_MODEL_PROMPT', 'Reply with one short sentence about vector databases.');
@@ -59,7 +64,12 @@ export function setup() {
   if (MODEL === '') {
     throw new Error('LOAD_MODEL must name the model to drive, as the gateway exposes it.');
   }
-  return { key: required('LOAD_MODEL_API_KEY') };
+  const key = required('LOAD_MODEL_API_KEY');
+  return {
+    headers: VIA_PUBLIC_API
+      ? sdkHeaders(key)
+      : { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+  };
 }
 
 export default function (data) {
@@ -74,10 +84,7 @@ export default function (data) {
     stream: STREAM,
     messages: [{ role: 'user', content: PROMPT }],
   }), {
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${data.key}`,
-    },
+    headers: data.headers,
     tags: { name: 'model-call' },
     timeout: `${REQUEST_TIMEOUT_MS}ms`,
   });
@@ -100,11 +107,32 @@ export default function (data) {
   let text = '';
   let completionTokens = null;
   if (STREAM) {
-    // Server-sent events: the deltas are what prove tokens were produced.
-    const body = String(res.body || '');
-    const deltas = body.match(/"content":"((\\.|[^"\\])*)"/g) || [];
-    text = deltas.length > 0 ? 'streamed' : '';
-    completionTokens = deltas.length > 0 ? deltas.length : null;
+    // Read the deltas rather than count "content" fields: a role event carries
+    // an empty one, which a count reads as a completion that never came.
+    let pieces = 0;
+    for (const line of String(res.body || '').split('\n')) {
+      const trimmed = line.trim();
+      if (trimmed.slice(0, 5) !== 'data:') continue;
+      const payload = trimmed.slice(5).trim();
+      if (payload === '' || payload === '[DONE]') continue;
+      let event;
+      try {
+        event = JSON.parse(payload);
+      } catch (e) {
+        continue;
+      }
+      for (const choice of event.choices || []) {
+        const piece = (choice.delta && choice.delta.content) || '';
+        if (piece !== '') {
+          text += piece;
+          pieces += 1;
+        }
+      }
+      if (event.usage && typeof event.usage.completion_tokens === 'number') {
+        completionTokens = event.usage.completion_tokens;
+      }
+    }
+    if (completionTokens === null && pieces > 0) completionTokens = pieces;
   } else {
     try {
       const json = res.json();
