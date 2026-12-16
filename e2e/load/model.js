@@ -109,7 +109,6 @@ export default function (data) {
   if (STREAM) {
     // Read the deltas rather than count "content" fields: a role event carries
     // an empty one, which a count reads as a completion that never came.
-    let pieces = 0;
     for (const line of String(res.body || '').split('\n')) {
       const trimmed = line.trim();
       if (trimmed.slice(0, 5) !== 'data:') continue;
@@ -123,16 +122,14 @@ export default function (data) {
       }
       for (const choice of event.choices || []) {
         const piece = (choice.delta && choice.delta.content) || '';
-        if (piece !== '') {
-          text += piece;
-          pieces += 1;
-        }
+        if (piece !== '') text += piece;
       }
       if (event.usage && typeof event.usage.completion_tokens === 'number') {
         completionTokens = event.usage.completion_tokens;
       }
     }
-    if (completionTokens === null && pieces > 0) completionTokens = pieces;
+    // No fallback to the delta count: that counts how the gateway chunked
+    // the stream, not tokens, so model_completion_tokens stays unreported.
   } else {
     try {
       const json = res.json();
