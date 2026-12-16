@@ -264,8 +264,8 @@ All parameters in `<env>/instance-config.yaml`:
 └── sbx/                             # Environment-specific configuration
     ├── instance-config.yaml         # (gitignored) Real values for this env
     ├── apps/
-    │   ├── system/                   # System app specs (23 apps)
-    │   ├── chat/                     # Chat app specs (21 apps)
+    │   ├── system/                   # System app specs (24 apps)
+    │   ├── chat/                     # Chat app specs (22 apps)
     │   └── conduct/                  # Conduct sandbox app specs (6 apps)
     ├── charts/
     │   ├── backend-service/          # Local Helm chart for backend services
@@ -346,7 +346,7 @@ A later push to the deploy branch also clears it, since a new revision starts a 
 
 ## Application Categories
 
-### System Applications (23)
+### System Applications (24)
 
 | App | autoSync | Description |
 |-----|----------|-------------|
@@ -354,6 +354,7 @@ A later push to the deploy branch also clears it, since a new revision starts a 
 | alloy | false | Grafana Alloy — telemetry collection |
 | argocd | false | ArgoCD self-management |
 | aws-lb-controller | true | AWS Load Balancer Controller (NLB/ALB provisioning) |
+| aws-pim-rbac | true | Kubernetes profiles the PIM roles bind to — read access for all three, plus cordon, drain, pod delete and scale for the platform and infrastructure roles; no secrets and no pod logs |
 | cert-manager | true | TLS certificate management with Route 53 DNS-01 validation |
 | eck-operator | true | Elastic Cloud on Kubernetes operator |
 | es-ingestion | false | Elasticsearch cluster backing ingestion search |
@@ -374,9 +375,9 @@ A later push to the deploy branch also clears it, since a new revision starts a 
 | tempo | false | Distributed tracing backend |
 | zitadel | false | Identity provider (ExternalSecrets for DB credentials) |
 
-### Chat Applications (21)
+### Chat Applications (22)
 
-All chat apps have `autoSync: false`. They include:
+All chat apps have `autoSync: true`, so a merged change to any of them reaches the cluster without a manual sync. They include:
 
 **Backend Services:** scope-management, chat, ingestion, ingestion-worker, ingestion-worker-chat,
 app-repository, configuration, event-socket, speech, webhook-scheduler, webhook-worker,
@@ -386,7 +387,8 @@ client-insights-exporter
 
 **Web Apps:** chat, admin, knowledge-upload, theme
 
-**Data:** rabbitmq (cluster instance), qdrant (vector database), litellm (LLM gateway + embedding proxy)
+**Data:** rabbitmq (cluster instance), rabbitmq-tls (the broker's certificates), qdrant
+(vector database), litellm (LLM gateway + embedding proxy)
 
 ### Conduct Applications (6)
 

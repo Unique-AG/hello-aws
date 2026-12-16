@@ -1,0 +1,13 @@
+spec:
+  name: rabbitmq-tls
+  autoSync: true
+  source:
+    repoURL: https://github.com/unique-ag/hello-aws
+    targetRevision: deploy/sbx
+    path: 06-applications/sbx/value-overlays/rabbitmq-tls
+    directory:
+      recurse: true
+      # broker/** declares the same RabbitmqCluster as ../rabbitmq, and two
+      # Applications owning one object fight. The client certificates and users
+      # belong to certificate sign-in, which is a separate change.
+      exclude: '{broker/**,03-*.yaml,04-*.yaml}'

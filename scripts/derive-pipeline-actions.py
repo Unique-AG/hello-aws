@@ -71,12 +71,22 @@ EXTRA = {
             "ListRoleTags", "CreatePolicyVersion", "DeletePolicyVersion", "ListPolicyVersions",
             "TagPolicy", "UntagPolicy", "ListPolicyTags", "ListAttachedRolePolicies",
             "TagOpenIDConnectProvider", "UntagOpenIDConnectProvider",
+            # The access entries look their principals up by name pattern.
+            "ListRoles",
             "ListOpenIDConnectProviderTags",
             "TagInstanceProfile", "UntagInstanceProfile", "ListInstanceProfileTags",
             "UpdateOpenIDConnectProviderThumbprint",
             "PutRolePermissionsBoundary", "DeleteRolePermissionsBoundary"],
     # data.aws_ssm_parameter resolves the management server AMI.
-    "ssm": ["GetParameter", "GetParameters"],
+    # The session document is a resource no CloudTrail window has seen, because
+    # it did not exist. The provider reads DescribeDocumentPermission on every
+    # refresh even where permissions are unset, and tag actions never appear in
+    # the trail at all.
+    "ssm": ["GetParameter", "GetParameters",
+            "DescribeDocument", "DescribeDocumentPermission", "GetDocument",
+            "CreateDocument", "UpdateDocument", "UpdateDocumentDefaultVersion",
+            "DeleteDocument",
+            "AddTagsToResource", "RemoveTagsFromResource", "ListTagsForResource"],
     # The noun matcher cannot reach these: CreateCluster gives "cluster",
     # UpdateClusterVersion gives "clusterversion".
     "eks": ["DeleteNodegroup", "DeletePodIdentityAssociation",

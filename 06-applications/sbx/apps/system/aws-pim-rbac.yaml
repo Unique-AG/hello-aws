@@ -1,0 +1,216 @@
+spec:
+  name: aws-pim-rbac
+  autoSync: true
+  sources:
+    - chart: raw
+      repoURL: "https://bedag.github.io/helm-charts"
+      targetRevision: 2.0.0
+      helm:
+        releaseName: aws-pim-rbac
+        valuesObject:
+          resources:
+            # The groups come from the EKS access entries in 05-compute, which
+            # map each Identity Center role to one of them.
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRole
+              metadata:
+                name: aws-pim-view
+              # A copy of the built-in view, not an aggregate of it: view is an
+              # aggregated role, so an aggregationRule here would let the
+              # controller rewrite these rules and hand back what they omit.
+              rules:
+                  - apiGroups: ["cert-manager.io"]
+                    resources: ["certificaterequests", "certificates", "issuers"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["acme.cert-manager.io"]
+                    resources: ["challenges", "orders"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["elasticsearch.k8s.elastic.co"]
+                    resources: ["elasticsearches"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["autoscaling.k8s.elastic.co"]
+                    resources: ["elasticsearchautoscalers"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["apm.k8s.elastic.co"]
+                    resources: ["apmservers"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["kibana.k8s.elastic.co"]
+                    resources: ["kibanas"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["enterprisesearch.k8s.elastic.co"]
+                    resources: ["enterprisesearches"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["beat.k8s.elastic.co"]
+                    resources: ["beats"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["agent.k8s.elastic.co"]
+                    resources: ["agents"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["maps.k8s.elastic.co"]
+                    resources: ["elasticmapsservers"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["stackconfigpolicy.k8s.elastic.co"]
+                    resources: ["stackconfigpolicies"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["logstash.k8s.elastic.co"]
+                    resources: ["logstashes"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["autoops.k8s.elastic.co"]
+                    resources: ["autoopsagentpolicies"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["packageregistry.k8s.elastic.co"]
+                    resources: ["packageregistries"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["external-secrets.io"]
+                    resources: ["clusterpushsecrets", "clustersecretstores", "externalsecrets", "pushsecrets", "secretstores"]
+                    verbs: ["get", "list", "watch"]
+                  # fakes and clustergenerators are left out: a Fake carries its
+                  # values in spec.data, and a ClusterGenerator embeds a fakeSpec.
+                  - apiGroups: ["generators.external-secrets.io"]
+                    resources: ["acraccesstokens", "ecrauthorizationtokens", "gcraccesstokens", "githubaccesstokens", "grafanas", "passwords", "quayaccesstokens", "vaultdynamicsecrets", "webhooks"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["rabbitmq.com"]
+                    resources: ["rabbitmqclusters", "rabbitmqclusters/finalizers"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["rabbitmq.com"]
+                    resources: ["bindings", "exchanges", "federations", "operatorpolicies", "permissions", "policies", "queues", "schemareplications", "shovels", "superstreams", "topicpermissions", "users", "vhosts"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: [""]
+                    resources: ["configmaps", "endpoints", "persistentvolumeclaims", "persistentvolumeclaims/status", "pods", "replicationcontrollers", "replicationcontrollers/scale", "serviceaccounts", "services", "services/status"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: [""]
+                    resources: ["bindings", "limitranges", "namespaces/status", "pods/status", "replicationcontrollers/status", "resourcequotas", "resourcequotas/status"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: [""]
+                    resources: ["namespaces"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["", "events.k8s.io"]
+                    resources: ["events"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["discovery.k8s.io"]
+                    resources: ["endpointslices"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["apps"]
+                    resources: ["controllerrevisions", "daemonsets", "daemonsets/status", "deployments", "deployments/scale", "deployments/status", "replicasets", "replicasets/scale", "replicasets/status", "statefulsets", "statefulsets/scale", "statefulsets/status"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["autoscaling"]
+                    resources: ["horizontalpodautoscalers", "horizontalpodautoscalers/status"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["batch"]
+                    resources: ["cronjobs", "cronjobs/status", "jobs", "jobs/status"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["extensions"]
+                    resources: ["daemonsets", "daemonsets/status", "deployments", "deployments/scale", "deployments/status", "ingresses", "ingresses/status", "networkpolicies", "replicasets", "replicasets/scale", "replicasets/status", "replicationcontrollers/scale"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["policy"]
+                    resources: ["poddisruptionbudgets", "poddisruptionbudgets/status"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["networking.k8s.io"]
+                    resources: ["ingresses", "ingresses/status", "networkpolicies"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["resource.k8s.io"]
+                    resources: ["resourceclaims", "resourceclaims/status", "resourceclaimtemplates"]
+                    verbs: ["get", "list", "watch"]
+                  - apiGroups: ["metrics.k8s.io"]
+                    resources: ["nodes", "pods"]
+                    verbs: ["get", "list", "watch"]
+
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRole
+              metadata:
+                name: aws-pim-cluster-read
+              rules:
+                - apiGroups: [""]
+                  resources: ["nodes", "persistentvolumes"]
+                  verbs: ["get", "list", "watch"]
+                - apiGroups: ["storage.k8s.io"]
+                  resources: ["storageclasses"]
+                  verbs: ["get", "list", "watch"]
+                - apiGroups: ["apiextensions.k8s.io"]
+                  resources: ["customresourcedefinitions"]
+                  verbs: ["get", "list", "watch"]
+                - apiGroups: ["karpenter.sh"]
+                  resources: ["nodepools", "nodeclaims"]
+                  verbs: ["get", "list", "watch"]
+                - apiGroups: ["karpenter.k8s.aws"]
+                  resources: ["ec2nodeclasses"]
+                  verbs: ["get", "list", "watch"]
+                - apiGroups: ["keda.sh"]
+                  resources: ["scaledobjects"]
+                  verbs: ["get", "list", "watch"]
+
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRole
+              metadata:
+                name: aws-pim-infra-ops
+              # No patch on a pod template and no create on Pods or Jobs: either
+              # would let a template mount any Secret and undo "no secrets".
+              # A rollout restart is therefore a pod delete.
+              rules:
+                - apiGroups: [""]
+                  resources: ["nodes"]
+                  verbs: ["patch"]
+                - apiGroups: [""]
+                  resources: ["pods/eviction"]
+                  verbs: ["create"]
+                - apiGroups: [""]
+                  resources: ["pods"]
+                  verbs: ["delete"]
+                - apiGroups: ["apps"]
+                  resources: ["deployments/scale", "statefulsets/scale"]
+                  verbs: ["update", "patch"]
+                - apiGroups: ["karpenter.sh"]
+                  resources: ["nodeclaims"]
+                  verbs: ["delete"]
+
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRoleBinding
+              metadata:
+                name: aws-pim-view
+              roleRef:
+                apiGroup: rbac.authorization.k8s.io
+                kind: ClusterRole
+                name: aws-pim-view
+              subjects:
+                - apiGroup: rbac.authorization.k8s.io
+                  kind: Group
+                  name: aws-pim:platform-engineer
+                - apiGroup: rbac.authorization.k8s.io
+                  kind: Group
+                  name: aws-pim:product-engineer
+                - apiGroup: rbac.authorization.k8s.io
+                  kind: Group
+                  name: aws-pim:infrastructure-engineer
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRoleBinding
+              metadata:
+                name: aws-pim-cluster-read
+              roleRef:
+                apiGroup: rbac.authorization.k8s.io
+                kind: ClusterRole
+                name: aws-pim-cluster-read
+              subjects:
+                - apiGroup: rbac.authorization.k8s.io
+                  kind: Group
+                  name: aws-pim:platform-engineer
+                - apiGroup: rbac.authorization.k8s.io
+                  kind: Group
+                  name: aws-pim:product-engineer
+                - apiGroup: rbac.authorization.k8s.io
+                  kind: Group
+                  name: aws-pim:infrastructure-engineer
+            - apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRoleBinding
+              metadata:
+                name: aws-pim-infra-ops
+              roleRef:
+                apiGroup: rbac.authorization.k8s.io
+                kind: ClusterRole
+                name: aws-pim-infra-ops
+              subjects:
+                - apiGroup: rbac.authorization.k8s.io
+                  kind: Group
+                  name: aws-pim:platform-engineer
+                - apiGroup: rbac.authorization.k8s.io
+                  kind: Group
+                  name: aws-pim:infrastructure-engineer
