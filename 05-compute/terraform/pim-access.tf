@@ -42,10 +42,11 @@ data "aws_iam_roles" "sso" {
 check "pim_profiles_match_an_identity_center_role" {
   assert {
     condition = length(local.pim_role_arns) > 0 || length(data.aws_iam_roles.sso.names) == 0
+    # The names are deliberately counted and not printed: this repository is
+    # public and so are its CI logs.
     error_message = format(
-      "No cluster access entry was created, but this account carries %d Identity Center role(s): %s. None matches a pim_profiles key (%s). Align the keys with the permission set names, or confirm that none of these profiles belongs on this cluster.",
+      "No cluster access entry was created, but this account carries %d Identity Center role(s) that no pim_profiles key (%s) matches. Compare those keys against the permission set names with: aws iam list-roles --path-prefix /aws-reserved/sso.amazonaws.com/",
       length(data.aws_iam_roles.sso.names),
-      join(", ", sort(tolist(data.aws_iam_roles.sso.names))),
       join(", ", sort(keys(local.pim_profiles))),
     )
   }
