@@ -264,7 +264,7 @@ All parameters in `<env>/instance-config.yaml`:
 └── sbx/                             # Environment-specific configuration
     ├── instance-config.yaml         # (gitignored) Real values for this env
     ├── apps/
-    │   ├── system/                   # System app specs (23 apps)
+    │   ├── system/                   # System app specs (24 apps)
     │   ├── chat/                     # Chat app specs (21 apps)
     │   └── conduct/                  # Conduct sandbox app specs (6 apps)
     ├── charts/
@@ -346,7 +346,7 @@ A later push to the deploy branch also clears it, since a new revision starts a 
 
 ## Application Categories
 
-### System Applications (23)
+### System Applications (24)
 
 | App | autoSync | Description |
 |-----|----------|-------------|
@@ -354,6 +354,7 @@ A later push to the deploy branch also clears it, since a new revision starts a 
 | alloy | false | Grafana Alloy — telemetry collection |
 | argocd | false | ArgoCD self-management |
 | aws-lb-controller | true | AWS Load Balancer Controller (NLB/ALB provisioning) |
+| aws-pim-rbac | true | Kubernetes profiles the PIM roles bind to — read access for all three, plus cordon, drain, pod delete and scale for the platform and infrastructure roles; no secrets and no pod logs |
 | cert-manager | true | TLS certificate management with Route 53 DNS-01 validation |
 | eck-operator | true | Elastic Cloud on Kubernetes operator |
 | es-ingestion | false | Elasticsearch cluster backing ingestion search |
