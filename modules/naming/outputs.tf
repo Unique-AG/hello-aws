@@ -130,3 +130,8 @@ output "tags_as_list" {
   ]
 }
 
+
+output "marketplace_tag" {
+  description = "The revenue-attribution tag alone, for places the provider's default_tags cannot reach"
+  value       = local.marketplace_tags
+}

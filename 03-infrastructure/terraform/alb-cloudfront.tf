@@ -188,9 +188,8 @@ resource "aws_lb_target_group_attachment" "ingress_nlb" {
   target_id        = data.aws_network_interface.ingress_nlb[count.index].private_ip
   port             = 443
 
-  lifecycle {
-    create_before_destroy = true
-  }
+  # Deliberately no create_before_destroy: both sides of a replacement name the
+  # same target, so the create no-ops and the destroy then deregisters it.
 }
 
 #######################################
