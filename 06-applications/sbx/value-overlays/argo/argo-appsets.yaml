@@ -43,9 +43,25 @@ applicationsets:
         {{- if hasKey .spec "additionalValues" }}
         {{- .spec.additionalValues | toYaml | nindent 2 }}
         {{- end }}
-        {{- if hasKey .spec "ignoreDifferences" }}
+        {{- $ignoreReplicas := and (hasKey .spec "ignoreReplicaDrift") .spec.ignoreReplicaDrift }}
+        {{- $ownIgnores := and (hasKey .spec "ignoreDifferences") .spec.ignoreDifferences }}
+        {{- if or $ignoreReplicas $ownIgnores }}
         ignoreDifferences:
+          {{- if $ignoreReplicas }}
+          # Opt-in, for workloads whose count an autoscaler owns rather than Git.
+          # A replica-only change in Git then does not sync by itself either.
+          - group: apps
+            kind: Deployment
+            jsonPointers:
+              - /spec/replicas
+          - group: apps
+            kind: StatefulSet
+            jsonPointers:
+              - /spec/replicas
+          {{- end }}
+          {{- if $ownIgnores }}
           {{- .spec.ignoreDifferences | toYaml | nindent 4 }}
+          {{- end }}
         {{- end }}
         {{- if or .spec.autoSync (hasKey .spec "syncOptions") }}
         syncPolicy:
@@ -113,9 +129,25 @@ applicationsets:
         {{- if hasKey .spec "additionalValues" }}
         {{- .spec.additionalValues | toYaml | nindent 2 }}
         {{- end }}
-        {{- if hasKey .spec "ignoreDifferences" }}
+        {{- $ignoreReplicas := and (hasKey .spec "ignoreReplicaDrift") .spec.ignoreReplicaDrift }}
+        {{- $ownIgnores := and (hasKey .spec "ignoreDifferences") .spec.ignoreDifferences }}
+        {{- if or $ignoreReplicas $ownIgnores }}
         ignoreDifferences:
+          {{- if $ignoreReplicas }}
+          # Opt-in, for workloads whose count an autoscaler owns rather than Git.
+          # A replica-only change in Git then does not sync by itself either.
+          - group: apps
+            kind: Deployment
+            jsonPointers:
+              - /spec/replicas
+          - group: apps
+            kind: StatefulSet
+            jsonPointers:
+              - /spec/replicas
+          {{- end }}
+          {{- if $ownIgnores }}
           {{- .spec.ignoreDifferences | toYaml | nindent 4 }}
+          {{- end }}
         {{- end }}
         {{- if or .spec.autoSync (hasKey .spec "syncOptions") }}
         syncPolicy:
@@ -185,9 +217,25 @@ applicationsets:
         {{- if hasKey .spec "additionalValues" }}
         {{- .spec.additionalValues | toYaml | nindent 2 }}
         {{- end }}
-        {{- if hasKey .spec "ignoreDifferences" }}
+        {{- $ignoreReplicas := and (hasKey .spec "ignoreReplicaDrift") .spec.ignoreReplicaDrift }}
+        {{- $ownIgnores := and (hasKey .spec "ignoreDifferences") .spec.ignoreDifferences }}
+        {{- if or $ignoreReplicas $ownIgnores }}
         ignoreDifferences:
+          {{- if $ignoreReplicas }}
+          # Opt-in, for workloads whose count an autoscaler owns rather than Git.
+          # A replica-only change in Git then does not sync by itself either.
+          - group: apps
+            kind: Deployment
+            jsonPointers:
+              - /spec/replicas
+          - group: apps
+            kind: StatefulSet
+            jsonPointers:
+              - /spec/replicas
+          {{- end }}
+          {{- if $ownIgnores }}
           {{- .spec.ignoreDifferences | toYaml | nindent 4 }}
+          {{- end }}
         {{- end }}
         {{- if or .spec.autoSync (hasKey .spec "syncOptions") }}
         syncPolicy:

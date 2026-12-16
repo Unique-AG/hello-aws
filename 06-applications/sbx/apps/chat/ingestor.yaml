@@ -1,6 +1,8 @@
 spec:
   name: ingestor
   autoSync: true
+  # KEDA owns this workload's replica count, not Git.
+  ignoreReplicaDrift: true
   sources:
     - chart: raw
       repoURL: "https://bedag.github.io/helm-charts"
