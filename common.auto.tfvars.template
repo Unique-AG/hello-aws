@@ -52,3 +52,8 @@ acr_registry_url = "example.azurecr.io"  # Your Azure Container Registry URL
 #
 # permissions_boundary_arn = "arn:aws:iam::<account>:policy/<boundary name>"
 permissions_boundary_arn = ""
+
+# Partner Central AWS account id, for the suffixed revenue-attribution tag AWS
+# wants for new work. Read it from the Partner Central homepage. Leave it unset
+# and only the unsuffixed key is carried, which AWS still honours.
+# marketplace_partner_account_id = "000000000000"

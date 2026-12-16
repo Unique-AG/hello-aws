@@ -71,12 +71,6 @@ variable "enable_managed_grafana" {
 }
 
 # Bedrock
-variable "enable_bedrock_logging" {
-  description = "Enable Bedrock model invocation logging to CloudWatch Logs"
-  type        = bool
-  default     = true
-}
-
 variable "bedrock_geo_prefix" {
   description = "Prefix of the system cross-region inference profiles: us, eu, apac or global. Null derives it from aws_region."
   type        = string
@@ -544,4 +538,10 @@ variable "adopt_existing_aurora_log_group" {
   description = "Take over the Postgres log group RDS created before Terraform declared it. True only for an installation that exported a log first; a fresh one has nothing to adopt and the import would fail."
   type        = bool
   default     = false
+}
+
+variable "marketplace_partner_account_id" {
+  description = "Partner Central AWS account id, for the suffixed revenue-attribution tag. Null carries only the unsuffixed key."
+  type        = string
+  default     = null
 }

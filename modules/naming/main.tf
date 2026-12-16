@@ -171,6 +171,23 @@ locals {
   optional_tags = merge(
     var.org_domain != null ? { "org:Domain" = var.org_domain } : {},
     var.data_residency != null ? { "org:DataResidency" = var.data_residency } : {},
+    # AWS attributes a customer's spend to the Marketplace listing only where
+    # the resources carry this. The code names the product, not the account,
+    # so every installation carries the same one.
+    local.marketplace_tags,
+  )
+
+  # A pipeline variable that is not set arrives as "", which would build the
+  # key "aws-apn-id-" and attribute to nothing. Treat it as absent.
+  marketplace_partner_id = var.marketplace_partner_account_id == null ? "" : trimspace(var.marketplace_partner_account_id)
+
+  # AWS still honours the unsuffixed key and wants the suffixed one for new
+  # work, so carry both wherever the account id is known.
+  marketplace_tags = var.marketplace_product_code == null ? {} : merge(
+    { (var.marketplace_tag_key) = var.marketplace_product_code },
+    local.marketplace_partner_id == "" ? {} : {
+      "${var.marketplace_tag_key}-${local.marketplace_partner_id}" = var.marketplace_product_code
+    },
   )
 
   default_tags = merge(local.required_tags, local.optional_tags)
