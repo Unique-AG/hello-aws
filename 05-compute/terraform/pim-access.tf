@@ -2,9 +2,10 @@
 #
 # The roles are created by the governance layer in another repository, and the
 # suffix Identity Center gives each one is not known here, so they are looked
-# up rather than named. The lookup returning nothing is expected: sandbox
-# accounts carry none of these roles, and ProductEngineer exists only in Global
-# installations. An account that has none simply gets no entries.
+# up rather than named. The names come from the governance layer and arrive with
+# it, so an account that has not been assigned them simply gets no entries:
+# sandbox accounts never are, and ProductEngineer exists only in Global
+# installations.
 
 locals {
   # Permission set -> the Kubernetes group that 06-applications binds.
@@ -29,6 +30,18 @@ data "aws_iam_roles" "pim" {
 
   name_regex  = "^AWSReservedSSO_${each.key}_[0-9a-f]+$"
   path_prefix = "/aws-reserved/sso.amazonaws.com/"
+}
+
+# Only where the entries are expected. Sandbox accounts are assigned none of
+# these permission sets by design, so there the absence is the correct answer.
+check "pim_profiles_match_an_identity_center_role" {
+  assert {
+    condition = !var.pim_access_entries_expected || length(local.pim_role_arns) > 0
+    error_message = format(
+      "This installation expects cluster access entries for the engineering roles and none was created: no Identity Center role matches a pim_profiles key (%s). The permission set names are set by the governance layer and may have been renamed. Compare them with: aws iam list-roles --path-prefix /aws-reserved/sso.amazonaws.com/",
+      join(", ", sort(keys(local.pim_profiles))),
+    )
+  }
 }
 
 # The ARN keeps its path. Access entries accept one; it is the aws-auth
