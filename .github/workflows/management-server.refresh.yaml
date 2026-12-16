@@ -53,7 +53,7 @@ jobs:
           # moved. Run-scoped, not dated: a second run on one day would
           # otherwise write the same value and change nothing, and its branch
           # name would collide with the one the first run already pushed.
-          token="$(date -u +%Y-%m-%d)-${GITHUB_RUN_ID}"
+          token="$(date -u +%Y-%m-%d)-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           {
             echo "pinned=$pinned"
             echo "current=$current"

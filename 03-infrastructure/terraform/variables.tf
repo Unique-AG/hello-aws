@@ -374,3 +374,9 @@ variable "management_server_replace_token" {
   type        = string
   default     = ""
 }
+
+variable "marketplace_partner_account_id" {
+  description = "Partner Central AWS account id, for the suffixed revenue-attribution tag. Null carries only the unsuffixed key."
+  type        = string
+  default     = null
+}
