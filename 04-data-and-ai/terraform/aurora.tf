@@ -96,6 +96,10 @@ resource "aws_rds_cluster" "postgres" {
   final_snapshot_identifier       = var.aurora_skip_final_snapshot ? null : "aurora-${module.naming.id}-postgres-final"
   engine_mode                     = "provisioned"
 
+  # Aurora reaches 18 from 14 in one step, but refuses any major move without
+  # this; it gates such an upgrade, it does not schedule one.
+  allow_major_version_upgrade = true
+
   tags = merge(local.backup_tag, {
     Name                  = "aurora-${module.naming.id}-postgres"
     Purpose               = "postgresql-database"
