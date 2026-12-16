@@ -50,7 +50,13 @@ export const options = {
   summaryTrendStats: SUMMARY_TREND_STATS,
 };
 
-export default function () {
+// Resolved once: sdkHeaders throws on a missing variable, and thrown from the
+// iteration that burns the whole window instead of failing the run at the start.
+export function setup() {
+  return { headers: sdkHeaders() };
+}
+
+export default function (data) {
   attempts.add(1);
   const term = TERMS[Math.floor(Math.random() * TERMS.length)];
   const body = {
@@ -62,7 +68,7 @@ export default function () {
 
   const started = Date.now();
   const res = http.post(`${PUBLIC_SDK}/search/search`, JSON.stringify(body), {
-    headers: sdkHeaders(),
+    headers: data.headers,
     tags: { name: 'search' },
     timeout: `${REQUEST_TIMEOUT_MS}ms`,
   });

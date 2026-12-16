@@ -10,7 +10,9 @@ spec:
   replicas: 1
   tls:
     secretName: rabbitmqcluster-chat-server-tls
-    caSecretName: rabbitmq-ca-tls
+    # Naming the CA secret here would project its keys over the server's and
+    # mount the CA private key; the server secret carries ca.crt already.
+    caSecretName: rabbitmqcluster-chat-server-tls
     # Plaintext stays open so existing callers keep working during cutover.
     disableNonTLSListeners: false
   resources:
