@@ -237,3 +237,15 @@ output "karpenter_controller_role_arn" {
   description = "Role the controller assumes through its Pod Identity association"
   value       = aws_iam_role.karpenter_controller.arn
 }
+
+# PIM access. The governance layer that grants StartSession needs the document
+# by name, and the entries report which profiles the lookup actually found.
+output "eks_api_tunnel_document_name" {
+  description = "Session document that forwards only to this cluster's API endpoint; grant ssm:StartSession on this rather than on the AWS remote-host document"
+  value       = aws_ssm_document.eks_api_tunnel.name
+}
+
+output "pim_access_entry_profiles" {
+  description = "Permission sets that had a role in this account and therefore got an access entry; empty where Identity Center has created none"
+  value       = sort(keys(aws_eks_access_entry.pim))
+}
