@@ -1,12 +1,14 @@
-# Using public images for sbx - private ECR not accessible
-watchGlobally: true
+# The chart reads the image at the top level, and everything else under
+# reloader. Both keys below were one level out and silently did nothing.
+image:
+  repository: ghcr.io/stakater/reloader
+  tag: v1.4.2
+
 reloader:
+  watchGlobally: true
   deployment:
     # CA 9.4.
     priorityClassName: unique-platform
-    image:
-      name: ghcr.io/stakater/reloader
-      tag: v1.4.2
     containerSecurityContext:
       allowPrivilegeEscalation: false
   logFormat: json
