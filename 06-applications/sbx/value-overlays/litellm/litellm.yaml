@@ -5,10 +5,9 @@
 replicaCount: 2
 
 image:
-  repository: ghcr.io/berriai/litellm-database
-  # Filters the anthropic-beta values per provider; the pinned 1.81.3 forwarded
-  # them verbatim, so one value the model host rejects failed the whole request.
-  tag: "litellm_stable_release_branch_1_81_14-v1.81.14-stable"
+  # The -database variant runs as root. This one is the same build as UID 65534.
+  repository: ghcr.io/berriai/litellm-non_root
+  tag: "v1.103.11"
   pullPolicy: IfNotPresent
 
 # Service account for Bedrock access (Pod Identity association managed by Terraform)
