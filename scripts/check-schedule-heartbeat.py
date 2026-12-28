@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import pathlib
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -36,6 +38,11 @@ WATCHED = {
     "e2e-smoke.yaml": dict(hours=96, expect_failure=False, note="weekdays 04:30; the window spans a weekend"),
     "e2e-watchdog.yaml": dict(hours=3, expect_failure=False, note="every few minutes"),
     "management-server.refresh.yaml": dict(hours=408, expect_failure=False, note="the 1st and 15th, 04:41"),
+    # Itself. On a scheduled run it sees its own run, so the stale check is
+    # near-vacuous here; what this earns is the failing check, which catches a
+    # run that starts and then errors out. Nothing can report that it never
+    # ran at all -- that is the one gap watching from outside cannot close.
+    "schedule.heartbeat.yaml": dict(hours=30, expect_failure=False, note="daily 08:53"),
 }
 
 
@@ -105,6 +112,13 @@ def parse(ts: str) -> datetime:
     return datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
+def scheduled_on_disk() -> set[str]:
+    """Every workflow in this repository that carries a cron."""
+    d = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
+    return {f.name for f in sorted(d.glob("*.y*ml"))
+            if re.search(r"^\s*-?\s*cron:", f.read_text(encoding="utf-8"), re.M)}
+
+
 def selftest() -> int:
     now = datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc)
     fresh, old = "2026-12-28T06:41:00Z", "2026-12-08T06:41:00Z"
@@ -128,8 +142,17 @@ def selftest() -> int:
     assert newest(mixed, success=True)["event"] == "workflow_dispatch"
     assert newest(mixed, event="schedule", success=True) is None
 
-    assert set(WATCHED) >= {"zitadel.reconcile.yaml", "sbx.drift.yaml", "image.scan.yaml"}
     assert all(c["hours"] > 0 for c in WATCHED.values())
+
+    # The list above is the thing most likely to rot: a workflow gains a cron
+    # and nobody adds it here, which is this tool's own failure mode one level
+    # up. Both directions are checked, so CI says so instead of the watch
+    # quietly narrowing.
+    on_disk = scheduled_on_disk()
+    assert not (on_disk - set(WATCHED)), \
+        f"scheduled but unwatched: {sorted(on_disk - set(WATCHED))}"
+    assert not (set(WATCHED) - on_disk), \
+        f"watched but no longer scheduled: {sorted(set(WATCHED) - on_disk)}"
     print(f"selftest ok: {len(WATCHED)} workflows watched")
     return 0
 
