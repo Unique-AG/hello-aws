@@ -1,0 +1,103 @@
+name: '[ci] Schedule heartbeat'
+
+# A scheduled workflow's only output is a row in a run list, and nobody reads
+# run lists: the Zitadel reconcile failed every day for twenty days without
+# anyone noticing. A failure handler inside each workflow would not be enough,
+# because a workflow whose cron stops firing never fails at all. This watches
+# them from outside and turns what it finds into one owned issue, the way
+# sbx.drift.yaml does for drift.
+on:
+  schedule:
+    - cron: '53 8 * * *'   # 09:53 CEST (08:53 UTC), after every watched cron
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: schedule-heartbeat
+  cancel-in-progress: false
+
+jobs:
+  heartbeat:
+    name: 💓 Schedules are running
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      # Standard library only, so there is nothing to install or pin.
+      - name: The check still catches what it is meant to
+        run: python3 scripts/check-schedule-heartbeat.py --selftest
+
+      - name: Read every watched schedule
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/check-schedule-heartbeat.py > faults.json
+          count=$(python3 -c 'import json;print(len(json.load(open("faults.json"))))')
+          echo "count=${count}" >> "$GITHUB_OUTPUT"
+          cat faults.json
+
+      - name: Own what it found
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COUNT: ${{ steps.read.outputs.count }}
+        run: |
+          set -euo pipefail
+          label="schedule-stopped"
+          gh label create "$label" --color B60205 \
+            --description "A scheduled workflow stopped running or succeeding" >/dev/null 2>&1 || true
+
+          existing=$(gh issue list --label "$label" --state open \
+            --json number --jq '.[0].number // empty')
+
+          if [ "${COUNT}" = "0" ]; then
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --body "Every watched schedule is running again as of ${RUN}."
+              gh issue close "$existing"
+              echo "closed #${existing}"
+            else
+              echo "no fault, no open issue"
+            fi
+            exit 0
+          fi
+
+          # Workflow names and the fault, not run content: this repository is public.
+          rows=$(python3 - <<'PY'
+          import json
+          for f in json.load(open("faults.json")):
+              print(f"| `{f['workflow']}` | **{f['kind']}** | {f['detail']} | {f['note']} |")
+          PY
+          )
+          body=$(printf '%s\n' \
+            "A scheduled workflow has stopped running, or stopped succeeding." \
+            "" \
+            "| workflow | fault | detail | schedule |" \
+            "|---|---|---|---|" \
+            "${rows}" \
+            "" \
+            "\`stale\` means its cron is not firing, which no handler inside that workflow could report." \
+            "\`failing\` means it runs but has not succeeded inside its window." \
+            "The image scan and the drift check are allowed to fail and are only checked for staleness." \
+            "" \
+            "Read by ${RUN}. This issue closes itself when every watched schedule is healthy again.")
+
+          if [ -n "$existing" ]; then
+            gh issue edit "$existing" --body "$body"
+            gh issue comment "$existing" --body "Still unhealthy as of ${RUN}."
+            echo "refreshed #${existing}"
+          else
+            gh issue create --title "schedule: a watched workflow stopped" --label "$label" --body "$body"
+          fi
+
+      - name: Fail the run if a schedule is unhealthy
+        if: ${{ steps.read.outputs.count != '0' }}
+        run: exit 1
