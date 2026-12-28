@@ -14,7 +14,8 @@
 # Usage:
 #   AWS_PROFILE=<profile> scripts/mint-system-api-key.sh <env> [--check]
 #
-#   --check  report what exists and what would change; write nothing
+#   --check   report what exists and what would change; write nothing
+#   --rotate  replace a pair that is already in place, without deleting first
 #
 # Zitadel rejects a user id containing a capital letter.
 #
@@ -36,10 +37,12 @@ USER_NAME="reconcile-reader"
 SECRET_ID="zitadel-reconcile-reader-key"
 
 CHECK=false
+ROTATE=false
 ENV=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) CHECK=true ;;
+    --rotate) ROTATE=true ;;
     -*) error "Unknown option: $1" ;;
     *) ENV="$1" ;;
   esac
@@ -57,22 +60,32 @@ OVERLAY="${PROJECT_ROOT}/06-applications/${ENV}/value-overlays/zitadel/zitadel.y
 $CHECK && warn "--check: nothing will be written"
 
 # What is already there
-EXISTING_SECRET=$(aws secretsmanager describe-secret --secret-id "$SECRET_ID" \
-  --query 'Name' --output text 2>/dev/null || true)
+# A deleted secret keeps its metadata for the recovery window while its value
+# is already unreadable, so Name alone would report a key the workflow cannot
+# fetch.
+SECRET_META=$(aws secretsmanager describe-secret --secret-id "$SECRET_ID" \
+  --query '[Name, DeletedDate]' --output text 2>/dev/null || true)
+STORED_NAME=""
+case "$SECRET_META" in
+  "") ;;
+  *$'\t'None) STORED_NAME="${SECRET_META%%$'\t'*}" ;;
+  *) warn "${SECRET_ID} is scheduled for deletion; its value is already gone."
+     warn "Restore it (restore-secret) or wait out the window, then re-run." ;;
+esac
 EXISTING_KEY=$(yq -r \
   ".zitadel.configmapConfig.SystemAPIUsers[]? | select(has(\"${USER_NAME}\")) | .${USER_NAME}.KeyData // \"\"" \
   "$OVERLAY" 2>/dev/null || true)
 
-info "secret ${SECRET_ID}: ${EXISTING_SECRET:-absent}"
+info "secret ${SECRET_ID}: ${STORED_NAME:-absent}"
 info "public key in ${ENV} overlay: $([ -n "$EXISTING_KEY" ] && echo present || echo absent)"
 
-if [ -n "$EXISTING_SECRET" ] && [ -n "$EXISTING_KEY" ]; then
-  log "Both halves are in place; nothing to mint. Delete the secret to rotate."
+if [ -n "$STORED_NAME" ] && [ -n "$EXISTING_KEY" ] && ! $ROTATE; then
+  log "Both halves are in place; nothing to mint. Pass --rotate to replace them."
   exit 0
 fi
 
-if { [ -n "$EXISTING_SECRET" ] && [ -z "$EXISTING_KEY" ]; } \
-  || { [ -z "$EXISTING_SECRET" ] && [ -n "$EXISTING_KEY" ]; }; then
+if { [ -n "$STORED_NAME" ] && [ -z "$EXISTING_KEY" ]; } \
+  || { [ -z "$STORED_NAME" ] && [ -n "$EXISTING_KEY" ]; }; then
   warn "Only one half is in place. Minting replaces both, and a token signed"
   warn "with the old key stops working."
 fi
@@ -89,20 +102,11 @@ openssl genrsa -traditional -out "${WORK}/key.pem" 2048 2>/dev/null
 openssl rsa -in "${WORK}/key.pem" -pubout -out "${WORK}/key.pub" 2>/dev/null
 log "Key pair generated"
 
-info "Storing the private key in Secrets Manager..."
-# Base64 so the stored value is one line: a PEM's newlines survive neither the
-# CLI's text output nor Actions' log masking, which works a line at a time.
-base64 < "${WORK}/key.pem" | tr -d '\n' > "${WORK}/key.b64"
-if [ -n "$EXISTING_SECRET" ]; then
-  aws secretsmanager put-secret-value --secret-id "$SECRET_ID" \
-    --secret-string "file://${WORK}/key.b64" >/dev/null
-else
-  aws secretsmanager create-secret --name "$SECRET_ID" \
-    --description "Zitadel system API user ${USER_NAME}; private key, base64, generated" \
-    --secret-string "file://${WORK}/key.b64" >/dev/null
-fi
-log "Private key stored as ${SECRET_ID}"
 
+# The public half goes first. It is not a secret, and if the next step fails
+# the overlay holds a key with no counterpart, which the check above reports
+# as incomplete. Storing first and failing here would instead leave a new
+# private key beside the old public one, and a re-run would call that done.
 # Zitadel takes the public key base64-encoded in KeyData.
 KEY_DATA=$(base64 < "${WORK}/key.pub" | tr -d '\n')
 
@@ -118,8 +122,27 @@ USER_NAME="$USER_NAME" KEY_DATA="$KEY_DATA" yq -i '
 ' "$OVERLAY"
 log "Public key written to ${OVERLAY#"$PROJECT_ROOT"/}"
 
+info "Storing the private key in Secrets Manager..."
+# Base64 so the stored value is one line: a PEM's newlines survive neither the
+# CLI's text output nor Actions' log masking, which works a line at a time.
+base64 < "${WORK}/key.pem" | tr -d '\n' > "${WORK}/key.b64"
+if [ -n "$STORED_NAME" ]; then
+  aws secretsmanager put-secret-value --secret-id "$SECRET_ID" \
+    --secret-string "file://${WORK}/key.b64" >/dev/null
+else
+  aws secretsmanager create-secret --name "$SECRET_ID" \
+    --description "Zitadel system API user ${USER_NAME}; private key, base64, generated" \
+    --secret-string "file://${WORK}/key.b64" >/dev/null
+fi
+log "Private key stored as ${SECRET_ID}"
+
 echo
 log "Minted. Next:"
 echo "   1. Commit the overlay change and get it onto deploy/${ENV}; Zitadel reads"
 echo "      the key when ${USER_NAME} first presents a token."
-echo "   2. Confirm the reader works:  scripts/reconcile-zitadel-instance.sh ${ENV}"
+echo "   2. Confirm the reader works. Minting stored the key; it did not put it"
+echo "      in this shell, so pass it in:"
+echo
+echo "      ZITADEL_SYSTEM_KEY=\$(aws secretsmanager get-secret-value \\"
+echo "        --secret-id ${SECRET_ID} --query SecretString --output text) \\"
+echo "        scripts/reconcile-zitadel-instance.sh ${ENV}"
