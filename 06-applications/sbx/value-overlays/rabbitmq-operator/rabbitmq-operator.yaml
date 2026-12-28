@@ -19,6 +19,11 @@ clusterOperator:
 
 msgTopologyOperator:
   priorityClassName: unique-platform
+  # The chart defaults this operator to every namespace, which binds its role
+  # cluster-wide. It only ever reconciles objects in unique.
+  watchAllNamespaces: false
+  watchNamespaces:
+    - unique
   # Enabling tls on the broker also opens the HTTPS management port, which this
   # operator prefers; untrusted, User and Permission reconciliation then fails.
   extraVolumes:

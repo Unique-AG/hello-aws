@@ -42,6 +42,10 @@ env:
   # Use the filter table shipped in the image. Left unset it is fetched from the
   # upstream default branch at boot, which would drift between restarts.
   LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS: "True"
+  # The proxy runs the same startup path as the migration job and would push its
+  # own schema with --accept-data-loss. The job overrides this to false for
+  # itself, so the migration still runs; only the proxy is silenced.
+  DISABLE_SCHEMA_UPDATE: "true"
   LITELLM_LOG: "INFO"
   LITELLM_MODE: PRODUCTION
   REDIS_URL: "rediss://master.redis-uq-dogfood-sbx-use1.o9swgn.use1.cache.amazonaws.com:6380/0"

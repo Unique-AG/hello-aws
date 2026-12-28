@@ -8,6 +8,13 @@ artifacts:
     target: mirror/kong/kubernetes-ingress-controller:3.4.4
 
   # The overlay sets useUnprivilegedImage, so the chart appends -unprivileged.
+  - source: qdrant/qdrant:v1.15.5-unprivileged
+    digest: sha256:48c12634a17d8d54f4e3fb95c2b081668039e6e4517ebba57be1882109199ae7
+    target: mirror/qdrant/qdrant:v1.15.5-unprivileged
+
+  # Qdrant migrates its storage one minor at a time, so an installation still on
+  # 1.13.1 has to run 1.14 before 1.15. It can only pull that image if the mirror
+  # carries it. Remove this once no installation needs the intermediate step.
   - source: qdrant/qdrant:v1.14.1-unprivileged
     digest: sha256:fc59f0ade2574cd64d15888a1095e6991e95ad25d4dd53733aa260c160fab6ac
     target: mirror/qdrant/qdrant:v1.14.1-unprivileged
