@@ -51,13 +51,13 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COUNT: ${{ steps.read.outputs.count }}
         run: |
-          set -uo pipefail
+          set -euo pipefail
           label="schedule-stopped"
           gh label create "$label" --color B60205 \
             --description "A scheduled workflow stopped running or succeeding" >/dev/null 2>&1 || true
 
           existing=$(gh issue list --label "$label" --state open \
-            --json number --jq '.[0].number // empty' || true)
+            --json number --jq '.[0].number // empty')
 
           if [ "${COUNT}" = "0" ]; then
             if [ -n "$existing" ]; then

@@ -73,8 +73,17 @@ def check(now: datetime) -> list[dict]:
                                detail=f"workflow state is {meta.get('state')}", note=cfg["note"]))
             continue
 
-        runs = gh_json(f"repos/{REPO}/actions/workflows/{wf}/runs?per_page=50").get("workflow_runs", [])
-        # Only scheduled runs prove the cron fires; a hand dispatch would mask it.
+        # 2: one unreadable run list must not lose the faults already found.
+        try:
+            runs = gh_json(f"repos/{REPO}/actions/workflows/{wf}/runs?per_page=50").get("workflow_runs", [])
+        except RuntimeError as e:
+            faults.append(dict(workflow=wf, kind="unreadable", detail=str(e), note=cfg["note"]))
+            continue
+
+        # Scheduled history decides both answers. A hand dispatch proves nothing
+        # about the cron, and a successful one would otherwise clear a failing
+        # schedule -- which is what someone does to correct the very drift the
+        # nightly run keeps failing to report.
         last = newest(runs, event="schedule")
         if last is None or parse(last["created_at"]) < limit:
             when = last["created_at"][:16] if last else "never"
@@ -83,7 +92,7 @@ def check(now: datetime) -> list[dict]:
             continue
 
         if not cfg["expect_failure"]:
-            ok = newest(runs, success=True)
+            ok = newest(runs, event="schedule", success=True)
             if ok is None or parse(ok["created_at"]) < limit:
                 when = ok["created_at"][:16] if ok else "never"
                 faults.append(dict(workflow=wf, kind="failing",
@@ -109,9 +118,15 @@ def selftest() -> int:
     assert newest(runs, event="schedule")["created_at"] == fresh
     assert newest(runs, success=True)["created_at"] == old
 
-    # A hand dispatch must not count as the cron firing.
+    # A hand dispatch must not count as the cron firing ...
     assert newest([dict(event="workflow_dispatch", conclusion="success", created_at=fresh)],
                   event="schedule") is None
+    # ... nor satisfy the success check, or correcting drift by hand would
+    # silence the schedule that is failing to report it.
+    mixed = [dict(event="workflow_dispatch", conclusion="success", created_at=fresh),
+             dict(event="schedule", conclusion="failure", created_at=fresh)]
+    assert newest(mixed, success=True)["event"] == "workflow_dispatch"
+    assert newest(mixed, event="schedule", success=True) is None
 
     assert set(WATCHED) >= {"zitadel.reconcile.yaml", "sbx.drift.yaml", "image.scan.yaml"}
     assert all(c["hours"] > 0 for c in WATCHED.values())
