@@ -19,6 +19,28 @@ artifacts:
     digest: sha256:fc59f0ade2574cd64d15888a1095e6991e95ad25d4dd53733aa260c160fab6ac
     target: mirror/qdrant/qdrant:v1.14.1-unprivileged
 
+  # The steps from 1.15 to 1.20, each run in turn for the same reason. 1.16 moves
+  # the data off RocksDB, which later versions cannot read. Remove as above.
+  - source: qdrant/qdrant:v1.16.3-unprivileged
+    digest: sha256:9dfabc51ededc48158899a288a19a04de1ab54a11d8c512e1c40eebbd5e2bc92
+    target: mirror/qdrant/qdrant:v1.16.3-unprivileged
+
+  - source: qdrant/qdrant:v1.17.1-unprivileged
+    digest: sha256:9ccb41c57d4297b082bfadeeb985359234c0497e6456a11b824a63a0e7a9cf65
+    target: mirror/qdrant/qdrant:v1.17.1-unprivileged
+
+  - source: qdrant/qdrant:v1.18.3-unprivileged
+    digest: sha256:affb67e1d6f2f93d7d20b90d238a7d4b974d36351c162e73bda794e4b2e03483
+    target: mirror/qdrant/qdrant:v1.18.3-unprivileged
+
+  - source: qdrant/qdrant:v1.19.2-unprivileged
+    digest: sha256:efb96a9425a90d2d5a1a0a474156280df1892dcdf1af3e8515bd2589b1bfd88b
+    target: mirror/qdrant/qdrant:v1.19.2-unprivileged
+
+  - source: qdrant/qdrant:v1.20.4-unprivileged
+    digest: sha256:da8c67842e3d12bf4c553f43187e5777a23eaa73a40ed9014a14f6d7198a048c
+    target: mirror/qdrant/qdrant:v1.20.4-unprivileged
+
   # The chart's operator images. Bitnami moved these to bitnamilegacy on Docker Hub,
   # which the cluster cannot reach, and there is no docker.io pull-through rule.
   - source: bitnamilegacy/rabbitmq-cluster-operator:2.10.0-debian-12-r0
