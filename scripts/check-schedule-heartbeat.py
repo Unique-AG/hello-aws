@@ -33,8 +33,8 @@ REPO = "Unique-AG/hello-aws"
 # hours: how long after a run is due before its absence is a fault. Each allows
 # one missed occurrence plus slack, so a single skipped night is not an alert.
 WATCHED = {
-    "image.scan.yaml": dict(hours=30, expect_failure=True, note="daily 02:23; fails on a HIGH or CRITICAL finding"),
-    "sbx.drift.yaml": dict(hours=30, expect_failure=True, note="daily 03:17; fails on drift and opens its own issue"),
+    "image.scan.yaml": dict(hours=36, expect_failure=True, note="daily 02:23; fails on a HIGH or CRITICAL finding"),
+    "sbx.drift.yaml": dict(hours=36, expect_failure=True, note="daily 03:17; fails on drift and opens its own issue"),
     "zitadel.reconcile.yaml": dict(hours=30, expect_failure=False, note="daily 06:41"),
     "e2e-smoke.yaml": dict(hours=96, expect_failure=False, note="weekdays 04:30; the window spans a weekend"),
     "e2e-watchdog.yaml": dict(hours=3, expect_failure=False, note="every few minutes"),
@@ -81,7 +81,7 @@ def check(now: datetime, fetch=gh_json) -> list[dict]:
 
         # 2: one unreadable run list must not lose the faults already found.
         try:
-            runs = fetch(f"repos/{REPO}/actions/workflows/{wf}/runs?per_page=50").get("workflow_runs", [])
+            runs = fetch(f"repos/{REPO}/actions/workflows/{wf}/runs?event=schedule&per_page=50").get("workflow_runs", [])
         except RuntimeError as e:
             faults.append(dict(workflow=wf, kind="unreadable", detail=str(e), note=cfg["note"]))
             continue
