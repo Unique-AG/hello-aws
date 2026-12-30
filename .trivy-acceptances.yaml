@@ -636,3 +636,21 @@ acceptances:
     expires: 2027-03-10
     owner: platform engineering
     statement: "Stale ca-certificates in AWS's own base image, present in every published release including the newest; closed by an upstream rebuild."
+
+  # Base-image packages listed in December 2026 — 3 ids, 14 images
+  # 30 days, not 90: the distributions have the fix, so rebuilds are expected.
+  - id: CVE-2026-124747
+    images: ["mirror/grafana/grafana:", "mirror/nginxinc/nginx-unprivileged:", "docker/library/redis:", "mirror/wait4x/wait4x:", "kata-containers/kubectl", "docker/library/postgres:", "docker/library/memcached:", "zitadel/zitadel-login:"]
+    expires: 2027-01-29
+    owner: platform engineering
+    statement: "busybox wget resuming an FTP download; nothing here does that. Closed by an upstream rebuild."
+  - id: CVE-2026-38754
+    images: ["mirror/grafana/grafana:", "mirror/nginxinc/nginx-unprivileged:", "docker/library/redis:", "mirror/wait4x/wait4x:", "kata-containers/kubectl"]
+    expires: 2027-01-29
+    owner: platform engineering
+    statement: "busybox ash field splitting, denial of service only; no shell here takes untrusted input. Closed by an upstream rebuild."
+  - id: CVE-2026-150246
+    images: ["docker/library/kong:", "mirror/grafana/alloy:", "argoproj/argocd:", "peerpod-ctrl", "cloud-api-adaptor"]
+    expires: 2027-01-29
+    owner: platform engineering
+    statement: "usermod run by a privileged process on untrusted arguments; nothing here runs it. Closed by an upstream rebuild."
