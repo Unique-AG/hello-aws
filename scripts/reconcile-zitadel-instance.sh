@@ -35,10 +35,17 @@ info()  { echo -e "${BLUE}[i]${NC} $1"; }
 ENV="${1:-}"
 MODE="${2:-}"
 PAT="${ZITADEL_PAT:-}"
-[ -n "$ENV" ] || error "Usage: ZITADEL_PAT=... $0 <env> [--apply]"
-[ -n "$PAT" ] || error "ZITADEL_PAT is not set (needs IAM_OWNER)"
+SYSTEM_PEM="${ZITADEL_SYSTEM_KEY:-}"
+SYSTEM_USER="${ZITADEL_SYSTEM_USER:-reconcile-reader}"
+[ -n "$ENV" ] || error "Usage: ZITADEL_SYSTEM_KEY=... $0 <env> [--apply]"
+# The reader can only read. Reporting drift is the nightly job; changing the
+# instance is a deliberate act and still needs an IAM_OWNER token.
+[ -n "$PAT" ] || [ -n "$SYSTEM_PEM" ] \
+  || error "Set ZITADEL_SYSTEM_KEY (reader) or ZITADEL_PAT (IAM_OWNER)"
+[ "$MODE" != "--apply" ] || [ -n "$PAT" ] \
+  || error "--apply needs ZITADEL_PAT; the system reader holds IAM_OWNER_VIEWER"
 
-for cmd in curl jq yq; do
+for cmd in curl jq yq openssl; do
   command -v "$cmd" &>/dev/null || error "$cmd is required but not found"
 done
 
@@ -51,6 +58,31 @@ DOMAIN_IDENTITY=$(yq -r '.domain.identity // ""' "$INSTANCE_CONFIG")
 [ -n "$DOMAIN_IDENTITY" ] || error "domain.identity missing from ${INSTANCE_CONFIG}"
 ZITADEL_HOST="https://${DOMAIN_IDENTITY}"
 
+# A system API user's signed assertion IS the bearer token: Zitadel verifies it
+# against the public key in its own configuration, so there is no token
+# exchange and nothing to seed by hand. The PAT, when given, wins, because
+# only it can write.
+EXTRA_HEADERS=()
+if [ -z "$PAT" ]; then
+  KEY_FILE=$(mktemp); chmod 600 "$KEY_FILE"
+  trap 'rm -f "$KEY_FILE"' EXIT
+  # Stored base64 so the value is a single line end to end.
+  printf '%s' "$SYSTEM_PEM" | base64 -d > "$KEY_FILE" 2>/dev/null \
+    || error "ZITADEL_SYSTEM_KEY is not base64; mint-system-api-key.sh writes it that way"
+
+  b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+  NOW=$(date +%s)
+  HDR=$(printf '%s' '{"alg":"RS256","typ":"JWT"}' | b64url)
+  PLD=$(printf '{"iss":"%s","sub":"%s","aud":"%s","iat":%s,"exp":%s}' \
+    "$SYSTEM_USER" "$SYSTEM_USER" "$ZITADEL_HOST" "$NOW" "$((NOW + 600))" | b64url)
+  SIG=$(printf '%s' "${HDR}.${PLD}" | openssl dgst -sha256 -sign "$KEY_FILE" | b64url) \
+    || error "Could not sign the assertion; is ZITADEL_SYSTEM_KEY an RSA private key?"
+  PAT="${HDR}.${PLD}.${SIG}"
+  # A system user is not bound to one instance, so the host selects it.
+  EXTRA_HEADERS=(-H "x-zitadel-instance-host: ${DOMAIN_IDENTITY}")
+  info "Authenticating as system API user ${SYSTEM_USER} (read-only)"
+fi
+
 # Bounded so a hung host fails the check rather than the job timeout. Prints the
 # body and returns non-zero on a transport error or any non-2xx, so a rejected
 # write can never be read as a successful one.
@@ -61,7 +93,8 @@ api() {
   local args=(-s --connect-timeout 10 --max-time 30 -w '\n%{http_code}'
     -X "$method" "${ZITADEL_HOST}${endpoint}"
     --header @-
-    -H "Content-Type: application/json")
+    -H "Content-Type: application/json"
+    "${EXTRA_HEADERS[@]}")
   [ -n "$data" ] && args+=(-d "$data")
 
   local out status body

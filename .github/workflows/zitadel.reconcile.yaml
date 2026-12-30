@@ -50,10 +50,23 @@ jobs:
           APPLY: ${{ inputs.apply }}
         run: |
           set -euo pipefail
-          PAT=$(aws secretsmanager get-secret-value \
-            --secret-id manual-zitadel-iam-owner-pat \
-            --region "$AWS_REGION" --query SecretString --output text)
-          echo "::add-mask::${PAT}"
+
+          # Reading is the nightly job and uses the reader's own key. Writing
+          # needs IAM_OWNER, which only the recovery token holds, so reaching
+          # for it stays the deliberate act it should be.
           ARGS=("$ENVIRONMENT")
-          [ "${APPLY}" = "true" ] && ARGS+=("--apply")
-          ZITADEL_PAT="$PAT" scripts/reconcile-zitadel-instance.sh "${ARGS[@]}"
+          if [ "${APPLY}" = "true" ]; then
+            SECRET_ID="manual-zitadel-iam-owner-pat"
+            VAR="ZITADEL_PAT"
+            ARGS+=("--apply")
+          else
+            SECRET_ID="zitadel-reconcile-reader-key"
+            VAR="ZITADEL_SYSTEM_KEY"
+          fi
+
+          VALUE=$(aws secretsmanager get-secret-value \
+            --secret-id "$SECRET_ID" \
+            --region "$AWS_REGION" --query SecretString --output text)
+          echo "::add-mask::${VALUE}"
+
+          env "${VAR}=${VALUE}" scripts/reconcile-zitadel-instance.sh "${ARGS[@]}"
