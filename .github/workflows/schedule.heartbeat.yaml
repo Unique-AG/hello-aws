@@ -86,7 +86,7 @@ jobs:
             "" \
             "\`stale\` means its cron is not firing, which no handler inside that workflow could report." \
             "\`failing\` means it runs but has not succeeded inside its window." \
-            "The image scan and the drift check are allowed to fail and are only checked for staleness." \
+            "The image scan, the drift check and this heartbeat are allowed to fail and are only checked for staleness." \
             "" \
             "Read by ${RUN}. This issue closes itself when every watched schedule is healthy again.")
 
