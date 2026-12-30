@@ -10,8 +10,9 @@ history of each workflow below and reports two separate faults:
   failing — it runs, but has not succeeded inside the window.
 
 Some workflows fail by design and are listed with expect_failure: the image
-scan fails on a HIGH or CRITICAL finding, and the drift check fails on drift
-and opens its own issue. For those only staleness is a fault.
+scan fails on a HIGH or CRITICAL finding, the drift check fails on drift and
+opens its own issue, and this heartbeat fails when it finds a fault. For those
+only staleness is a fault.
 
 The caller turns the report into one labelled issue, refreshed while it holds
 and closed when it clears, the way sbx.drift.yaml does for drift.
@@ -38,11 +39,9 @@ WATCHED = {
     "e2e-smoke.yaml": dict(hours=96, expect_failure=False, note="weekdays 04:30; the window spans a weekend"),
     "e2e-watchdog.yaml": dict(hours=3, expect_failure=False, note="every few minutes"),
     "management-server.refresh.yaml": dict(hours=408, expect_failure=False, note="the 1st and 15th, 04:41"),
-    # Itself. On a scheduled run it sees its own run, so the stale check is
-    # near-vacuous here; what this earns is the failing check, which catches a
-    # run that starts and then errors out. Nothing can report that it never
-    # ran at all -- that is the one gap watching from outside cannot close.
-    "schedule.heartbeat.yaml": dict(hours=30, expect_failure=False, note="daily 08:53"),
+    # Itself: it fails whenever it finds a fault, so requiring success would make
+    # one fault keep it red for ever. Listed so the coverage check stays complete.
+    "schedule.heartbeat.yaml": dict(hours=30, expect_failure=True, note="daily 08:53; fails when it finds a fault"),
 }
 
 
@@ -65,12 +64,12 @@ def newest(runs: list[dict], event: str | None = None, success: bool = False) ->
     return None
 
 
-def check(now: datetime) -> list[dict]:
+def check(now: datetime, fetch=gh_json) -> list[dict]:
     faults = []
     for wf, cfg in sorted(WATCHED.items()):
         limit = now - timedelta(hours=cfg["hours"])
         try:
-            meta = gh_json(f"repos/{REPO}/actions/workflows/{wf}")
+            meta = fetch(f"repos/{REPO}/actions/workflows/{wf}")
         except RuntimeError as e:
             faults.append(dict(workflow=wf, kind="unreadable", detail=str(e), note=cfg["note"]))
             continue
@@ -82,7 +81,7 @@ def check(now: datetime) -> list[dict]:
 
         # 2: one unreadable run list must not lose the faults already found.
         try:
-            runs = gh_json(f"repos/{REPO}/actions/workflows/{wf}/runs?per_page=50").get("workflow_runs", [])
+            runs = fetch(f"repos/{REPO}/actions/workflows/{wf}/runs?per_page=50").get("workflow_runs", [])
         except RuntimeError as e:
             faults.append(dict(workflow=wf, kind="unreadable", detail=str(e), note=cfg["note"]))
             continue
@@ -143,6 +142,16 @@ def selftest() -> int:
     assert newest(mixed, event="schedule", success=True) is None
 
     assert all(c["hours"] > 0 for c in WATCHED.values())
+
+    # Recovery: everything is healthy but the previous heartbeat was red, because
+    # it had found a fault. That must read as clear, or the issue never closes.
+    def fake(path: str) -> dict:
+        if "/runs" not in path:
+            return dict(state="active")
+        red = "schedule.heartbeat.yaml" in path
+        return dict(workflow_runs=[dict(event="schedule", created_at=now.isoformat(),
+                                        conclusion="failure" if red else "success")])
+    assert check(now, fake) == []
 
     # The list above is the thing most likely to rot: a workflow gains a cron
     # and nobody adds it here, which is this tool's own failure mode one level
